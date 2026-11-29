@@ -9,6 +9,24 @@ modified, and ordinary Steam launches keep connecting to the official servers.
 > by Embark Studios. ARC Raiders and all related names and trademarks belong to their respective
 > owners. ARES works only with an installed, unmodified copy of the game.
 
+## Screenshots
+
+The servers, accounts and addresses below are made-up examples.
+
+**Server list:** each entry shows the server's name with your own name for it, its status, ping,
+message of the day, the account you are signed in with and your play time there.
+
+![Server list with an online, a custom, a local and an offline server](docs/screenshots/1-server-list.png)
+
+**In play:** while the game runs, the launcher shows the session and the server's live status, and
+refuses to start the game a second time.
+
+![In play page with session time, total play time and server status](docs/screenshots/2-in-play.png)
+
+**Sign-in:** Play only asks for an account and password when there is no saved sign-in.
+
+![Sign-in dialog over the server list](docs/screenshots/3-sign-in.png)
+
 ## Help wanted: multiplayer testers
 
 The launcher has only ever connected from one PC. If you have ARC Raiders and

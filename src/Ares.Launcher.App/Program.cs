@@ -20,6 +20,7 @@ internal static class Program
         builder.Services.AddSingleton<ServerStatusClient>();
         builder.Services.AddSingleton<ArchiveKeysClient>();
         builder.Services.AddSingleton<SignInClient>();
+        builder.Services.AddSingleton<GameSession>();
         builder.Services.AddSingleton<LaunchService>();
         builder.RootComponents.Add<App>("app");
 
@@ -32,5 +33,6 @@ internal static class Program
         AppDomain.CurrentDomain.UnhandledException += (_, e) =>
             app.MainWindow.ShowMessage("Error", e.ExceptionObject.ToString());
         app.Run();
+        app.Services.GetRequiredService<GameSession>().Dispose();
     }
 }

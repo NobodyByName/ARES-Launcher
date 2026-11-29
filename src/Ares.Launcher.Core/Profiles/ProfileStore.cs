@@ -25,7 +25,9 @@ public sealed partial class ProfileStore(LauncherPaths paths)
             return [];
         }
 
-        return JsonSerializer.Deserialize<List<ServerProfile>>(File.ReadAllText(_file), s_json) ?? [];
+        List<ServerProfile> profiles = JsonSerializer.Deserialize<List<ServerProfile>>(File.ReadAllText(_file), s_json) ?? [];
+        // Older launchers stored the address as the name when none was given.
+        return [.. profiles.Select(p => p.LocalName is { } name && (name.Trim().Length == 0 || name == $"{p.Host}:{p.Port}") ? p with { LocalName = null } : p)];
     }
 
     private void Save(List<ServerProfile> profiles)
@@ -91,12 +93,12 @@ public sealed partial class ProfileStore(LauncherPaths paths)
         }
     }
 
-    public ServerProfile Add(string name, string address, SettingsMode settings)
+    public ServerProfile Add(string? localName, string address, SettingsMode settings)
     {
         (string? host, int port) = ServerProfile.ParseAddress(address);
         List<ServerProfile> profiles = Load();
-        name = string.IsNullOrWhiteSpace(name) ? $"{host}:{port}" : name.Trim();
-        string baseId = NonIdCharacters().Replace(name.ToLowerInvariant(), "-").Trim('-');
+        localName = string.IsNullOrWhiteSpace(localName) ? null : localName.Trim();
+        string baseId = NonIdCharacters().Replace((localName ?? $"{host}-{port}").ToLowerInvariant(), "-").Trim('-');
         if (baseId.Length == 0)
         {
             baseId = "server";
@@ -111,7 +113,7 @@ public sealed partial class ProfileStore(LauncherPaths paths)
         ServerProfile profile = new()
         {
             Id = id,
-            Name = name,
+            LocalName = localName,
             Host = host,
             Port = port,
             Settings = settings,
@@ -133,6 +135,44 @@ public sealed partial class ProfileStore(LauncherPaths paths)
 
         profiles[index] = profile;
         Save(profiles);
+    }
+
+    /// <summary>Changes the address, local name and settings; a new address forgets the saved sign-in, which belongs to the old server.</summary>
+    public ServerProfile Edit(string id, string? localName, string address, SettingsMode settings)
+    {
+        (string host, int port) = ServerProfile.ParseAddress(address);
+        ServerProfile profile = Load().FirstOrDefault(p => p.Id == id) ?? throw new KeyNotFoundException(id);
+        if (profile.Host != host || profile.Port != port)
+        {
+            ForgetSignIn(profile);
+        }
+
+        profile = profile with
+        {
+            LocalName = string.IsNullOrWhiteSpace(localName) ? null : localName.Trim(),
+            Host = host,
+            Port = port,
+            Settings = settings,
+        };
+        Update(profile);
+        return profile;
+    }
+
+    /// <summary>Saves the list order given by <paramref name="ids"/>; profiles missing from it keep their place at the end.</summary>
+    public void Reorder(IReadOnlyList<string> ids)
+    {
+        Dictionary<string, int> rank = ids.Select((id, index) => (id, index)).ToDictionary(e => e.id, e => e.index);
+        Save([.. Load().OrderBy(p => rank.GetValueOrDefault(p.Id, int.MaxValue))]);
+    }
+
+    /// <summary>Adds <paramref name="time"/> to the profile's play time; a removed profile is ignored.</summary>
+    public void AddPlayTime(string id, TimeSpan time)
+    {
+        ServerProfile? profile = Load().FirstOrDefault(p => p.Id == id);
+        if (profile is not null && time > TimeSpan.Zero)
+        {
+            Update(profile with { PlayTime = profile.PlayTime + time });
+        }
     }
 
     /// <summary>Removes the profile and only its own folder; nothing else is touched.</summary>

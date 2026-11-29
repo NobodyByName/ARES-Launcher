@@ -18,16 +18,27 @@ public enum SettingsMode
 public sealed partial record ServerProfile
 {
     public required string Id { get; init; }
-    public required string Name { get; init; }
+
+    /// <summary>The player's own name for this server, shown after the server's live name; null when none was given.</summary>
+    [JsonPropertyName("Name")] public string? LocalName { get; init; }
+
+    /// <summary>The name the server gave in its last status answer, shown while it is offline.</summary>
+    public string? ServerName { get; init; }
+
     public required string Host { get; init; }
     public int Port { get; init; } = DefaultPort;
     public SettingsMode Settings { get; init; } = SettingsMode.Shared;
     public DateTimeOffset? LastPlayed { get; init; }
 
+    /// <summary>Total time the game ran for this server, counted by the launcher.</summary>
+    public TimeSpan PlayTime { get; init; }
+
     /// <summary>The account last signed in with on this server; the password itself is never stored (see <see cref="SavedSignIn"/>).</summary>
     public string? AccountName { get; init; }
 
     public const int DefaultPort = 18080;
+
+    [JsonIgnore] public string Address => Host.Contains(':') ? $"[{Host}]:{Port}" : $"{Host}:{Port}";
 
     [JsonIgnore] public string Origin => $"http://{(Host.Contains(':') ? $"[{Host}]" : Host)}:{Port}";
 

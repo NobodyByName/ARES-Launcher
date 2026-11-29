@@ -68,6 +68,8 @@ foreach (string bad in new[] { "https://example.invalid", "example.invalid/path"
     catch (FormatException) { rejected = true; }
     Check($"address '{bad}' rejected", rejected);
 }
+
+CheckProfileStore();
 Console.WriteLine("all checks passed");
 return;
 
@@ -118,6 +120,42 @@ static void CheckSrpKnownAnswer()
 }
 
 // Key parsing with dummy keys: pak key bytes 00..1F, container key words 1..8.
+static void CheckProfileStore()
+{
+    string dir = Path.Combine(Path.GetTempPath(), $"ares-launcher-verify-{Guid.NewGuid():N}");
+    try
+    {
+        ProfileStore store = new(new LauncherPaths(dir));
+        ServerProfile plain = store.Add("", "192.0.2.24", SettingsMode.Shared);
+        ServerProfile named = store.Add(" Friday squad ", "play.example.com:7000", SettingsMode.Shared);
+        Check("server without a local name keeps none", plain is { LocalName: null, Id: "192-0-2-24-18080" } && store.Load()[0].LocalName is null);
+        Check("local name is trimmed", named.LocalName == "Friday squad");
+
+        store.Reorder([named.Id, plain.Id]);
+        Check("reorder is saved", store.Load().Select(p => p.Id).SequenceEqual([named.Id, plain.Id]));
+
+        store.AddPlayTime(plain.Id, TimeSpan.FromMinutes(5));
+        store.AddPlayTime(plain.Id, TimeSpan.FromMinutes(7));
+        Check("play time adds up", store.Load().Single(p => p.Id == plain.Id).PlayTime == TimeSpan.FromMinutes(12));
+
+        store.SaveSignIn(named, new SavedSignIn("alice", "c2FsdA==", 1000, Convert.ToBase64String(new byte[SrpClient.StretchedBytes])));
+        store.Edit(named.Id, "Friday squad", "play.example.com:7000", SettingsMode.Shared);
+        Check("edit keeping the address keeps the sign-in", store.LoadSignIn(named) is not null);
+        ServerProfile moved = store.Edit(named.Id, "", "198.51.100.5", SettingsMode.Shared);
+        Check("edit to a new address forgets the sign-in", store.LoadSignIn(moved) is null && moved is { LocalName: null, Host: "198.51.100.5" });
+
+        store.Update(store.Load().Single(p => p.Id == plain.Id) with { LocalName = plain.Address });
+        Check("address stored as name by older launchers reads as no local name", store.Load().Single(p => p.Id == plain.Id).LocalName is null);
+    }
+    finally
+    {
+        if (Directory.Exists(dir))
+        {
+            Directory.Delete(dir, recursive: true);
+        }
+    }
+}
+
 static void CheckKeyFormats()
 {
     const string PakKey = "0x000102030405060708090A0B0C0D0E0F101112131415161718191A1B1C1D1E1F";

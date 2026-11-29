@@ -17,6 +17,7 @@ public sealed class ServerStatusBoard : IDisposable
     private readonly CancellationTokenSource _stop = new();
     private readonly Lock _lock = new();
     private CancellationTokenSource? _wait;
+    private bool _again;
     private int _refreshing;
 
     public ServerStatusBoard(ProfileStore store, ServerStatusClient client)
@@ -36,27 +37,39 @@ public sealed class ServerStatusBoard : IDisposable
     /// <summary>Drops what is known about a server whose address changed or that was removed, then checks again.</summary>
     public void Forget(string id)
     {
-        _status.TryRemove(id, out _);
+        if (_store.Load().Any(p => p.Id == id))
+        {
+            _status[id] = new ServerStatus(ServerState.Checking);
+        }
+        else
+        {
+            _status.TryRemove(id, out _);
+        }
+
+        Changed?.Invoke();
         Refresh();
     }
 
-    /// <summary>Checks every server now and restarts the interval; ignored while a check is running.</summary>
+    /// <summary>Checks every server now and restarts the interval; during a check, another one follows it.</summary>
     public void Refresh()
     {
         lock (_lock)
         {
-            _wait?.Cancel();
+            if (_wait is null)
+            {
+                _again = true;
+            }
+            else
+            {
+                _wait.Cancel();
+            }
         }
     }
 
-    /// <summary>Checks every saved server; a refresh already running is not doubled.</summary>
+    /// <summary>Checks every saved server. A result is dropped when its server was removed or its address changed meanwhile.</summary>
     private async Task RefreshAsync()
     {
-        if (Interlocked.Exchange(ref _refreshing, 1) == 1)
-        {
-            return;
-        }
-
+        Volatile.Write(ref _refreshing, 1);
         try
         {
             List<ServerProfile> profiles = _store.Load();
@@ -69,12 +82,19 @@ public sealed class ServerStatusBoard : IDisposable
             await Task.WhenAll(profiles.Select(async p =>
             {
                 ServerStatus status = await _client.PingAsync(p, _stop.Token);
-                _status[p.Id] = status;
-                if (status.Document?.Name is { Length: > 0 } name && name != p.ServerName
-                    && _store.Load().FirstOrDefault(q => q.Id == p.Id) is { } stored)
+                if (_store.Load().FirstOrDefault(q => q.Id == p.Id) is not { } current || current.Origin != p.Origin)
                 {
-                    _store.Update(stored with { ServerName = name });
+                    return;
                 }
+
+                _status[p.Id] = status;
+                if (status.Document?.Name is { Length: > 0 } name && name != current.ServerName)
+                {
+                    _store.Update(current with { ServerName = name });
+                }
+
+                // Each result shows as it arrives, so a slow server does not hold back the others.
+                Changed?.Invoke();
             }));
         }
         finally
@@ -96,6 +116,13 @@ public sealed class ServerStatusBoard : IDisposable
             CancellationTokenSource wait = CancellationTokenSource.CreateLinkedTokenSource(_stop.Token);
             lock (_lock)
             {
+                if (_again)
+                {
+                    _again = false;
+                    wait.Dispose();
+                    continue;
+                }
+
                 _wait = wait;
             }
 

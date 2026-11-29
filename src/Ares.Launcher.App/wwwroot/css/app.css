@@ -32,7 +32,7 @@ p { margin: 0; }
 .dot { width: 7px; height: 7px; border-radius: 50%; background: #777f8e; flex: none; }
 .dot.online { background: var(--ok); }
 .dot.offline { background: var(--danger); }
-.dot.checking { background: var(--accent); }
+.dot.checking { background: #f0a14b; }
 .motd { color: var(--muted); font-size: 13px; margin-top: 12px; overflow-wrap: anywhere; }
 .server-stats { display: flex; flex-wrap: wrap; gap: 6px 20px; margin-top: 10px; font-size: 12px; color: var(--muted); }
 .server-stats b { color: var(--text); font-weight: 600; }
@@ -90,7 +90,7 @@ body[data-dragging], body[data-dragging] * { user-select: none; cursor: grabbing
 .play .icon { width: 20px; height: 20px; }
 .spinner { width: 16px; height: 16px; border-radius: 50%; border: 2px solid currentColor; border-right-color: transparent; animation: spin .8s linear infinite; }
 @keyframes spin { to { transform: rotate(360deg); } }
-.local-name { color: var(--muted); font-size: .8em; font-weight: 500; margin-left: 2px; }
+.local-name { color: var(--muted); font-size: .8em; font-weight: 500; margin-left: .45em; }
 .playing-tag { flex: none; padding: 1px 8px; border-radius: 999px; background: #1c3324; color: var(--ok); font-size: 11px; font-weight: 700; letter-spacing: .5px; text-transform: uppercase; }
 .in-play-badge { display: inline-flex; align-items: center; gap: 7px; margin-right: 8px; border: 1px solid #2b5a35; color: var(--ok) !important; font-weight: 600; }
 .in-play-badge.active { background: #17251b !important; }

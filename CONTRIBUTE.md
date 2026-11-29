@@ -33,7 +33,7 @@ ARES works with the unmodified game. Contributions that break these rules are no
 1. For larger changes, open an issue first to agree on the approach.
 2. Fork the repository and work on a branch with focused commits.
 3. Run the checks below; all of them must pass.
-4. Open a pull request that says what changed and how you tested it. For tests with the game, give
+4. Open a pull request against `dev` that says what changed and how you tested it. For tests with the game, give
    the game build, the platform and the flow you followed.
 
 Tests with the game start from a fresh launch at the normal main menu and use normal Dam

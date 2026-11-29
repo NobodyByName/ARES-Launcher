@@ -67,13 +67,26 @@
 
 - **ARC Raiders 2.7.0, Steam build 26619995** installed.
 - Linux: Steam with Proton, the game launched once from Steam (this creates its Proton prefix), and WebKitGTK 4.1
-  (`webkit2gtk-4.1` or `libwebkit2gtk-4.1-0`).
+  (`webkit2gtk-4.1` or `libwebkit2gtk-4.1-0`). If it is missing, the launcher says which package to install.
+- Windows: the Microsoft Edge WebView2 Runtime (included in current Windows 10 and 11). If it is missing, the
+  launcher offers the download page.
 - An account on an ARES server, from its operator.
-- The [.NET 10 SDK](global.json) while there are no release builds.
+
+### Download
+
+Get the latest build from [Releases](https://github.com/NobodyByName/ARES-Launcher/releases). Every build is a
+pre-release for now, and the Windows build is untested.
+
+- Linux: `ARES-Launcher-<version>-x86_64.AppImage` (make it executable and run it), or the `linux-x64.tar.gz`
+  (extract and run `ARES-Launcher`).
+- Windows: extract the `win-x64.zip` and run `ARES-Launcher.exe`.
+
+Each release lists SHA-256 checksums in `SHA256SUMS.txt` and has a GitHub build attestation
+(`gh attestation verify <file> --repo NobodyByName/ARES-Launcher`).
 
 ### Play
 
-1. Run the launcher (see [Build from source](#build-from-source)).
+1. Run the launcher ([Download](#download), or [Build from source](#build-from-source)).
 2. **+ Add server**: enter the address (`host`, `host:port` or `http://host:port`, default port 18080).
 3. Press **Play** and sign in with the account the operator gave you.
 
@@ -158,9 +171,10 @@ For a new build, run the verifier with the new build's archive keys, check that 
 | `src/Ares.Launcher.App` | Photino.Blazor desktop UI (`ARES-Launcher` executable) |
 | `tools/Ares.Launcher.Verify` | Self-checks against a stock install of the supported build |
 
-Versions are release dates with a counter, `YYYYMMDDNN` (for example `2026110201`), set once as
-`AresVersion` in `Directory.Build.props`. The .NET assembly and file versions stay `1.0.0.0`, because
-.NET limits each version part to 65534. Builds map source paths to `/_/ARES-Launcher/`.
+Versions are release dates with a counter, `YYYYMMDDNN` (for example `2026110201`). Every push to `main` is a
+release: the release workflow picks the next version and tags it, and builds from source show `dev`. The .NET
+assembly and file versions stay `1.0.0.0`, because .NET limits each version part to 65534. Builds map source
+paths to `/_/ARES-Launcher/`, and `tools/package.sh` makes the release packages.
 
 </details>
 

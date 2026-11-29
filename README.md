@@ -1,12 +1,14 @@
 <div align="center">
 
+<img src="src/Ares.Launcher.App/wwwroot/img/ares-logo.svg" alt="ARES logo" width="96">
+
 # ARES-Launcher
 
 **Play ARC Raiders on community ARES servers, with your own unmodified game.**
 
 [![License: GPL-3.0-or-later](https://img.shields.io/badge/license-GPL--3.0--or--later-blue)](LICENSE)
 [![.NET 10](https://img.shields.io/badge/.NET-10-512BD4)](global.json)
-[![Game: ARC Raiders 2.6.0](https://img.shields.io/badge/game-ARC%20Raiders%202.6.0-orange)](#requirements)
+[![Game: ARC Raiders 2.6.0](https://img.shields.io/badge/game-ARC%20Raiders%202.6.0-738456)](#requirements)
 [![Chat on Matrix](https://img.shields.io/badge/chat-Matrix-0dbd8b)](https://matrix.to/#/#ares-arc-raiders-emulation-server:matrix.org)
 
 <img src="docs/screenshots/1-server-list.png" alt="Server list with an online, a custom, a local and an offline server" width="820">

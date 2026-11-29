@@ -29,6 +29,7 @@ internal static class Program
         PhotinoBlazorApp app = builder.Build();
         app.MainWindow
             .SetTitle("ARES-Launcher")
+            .SetIconFile(Path.Combine(AppContext.BaseDirectory, "wwwroot", "img", OperatingSystem.IsWindows() ? "ares.ico" : "ares-icon.png"))
             .SetSize(1100, 720)
             .SetMinSize(640, 480)
             .Center();

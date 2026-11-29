@@ -40,7 +40,8 @@ if (build != SupportedBuild)
 }
 
 TheiaCrypto.SelfTest();
-Check($"launcher version {LauncherVersion.Current} is YYYYMMDDNN", LauncherVersion.Current is { Length: 10 } version && version.All(char.IsAsciiDigit));
+Check($"launcher version {LauncherVersion.Current} is dev or YYYYMMDDNN",
+    LauncherVersion.Current is "dev" || (LauncherVersion.Current is { Length: 10 } version && version.All(char.IsAsciiDigit)));
 CheckKeyFormats();
 PakArchive pak = OpenPak(Path.Combine(game, GameInstall.ConfigPakRelative), keys);
 byte[] config = pak.Extract(GameInstall.ConfigCacheEntry);

@@ -13,6 +13,12 @@ internal static class Program
     [STAThread]
     private static void Main(string[] args)
     {
+        if (!WebRuntimeCheck.Passes())
+        {
+            Environment.ExitCode = 1;
+            return;
+        }
+
         PhotinoBlazorAppBuilder builder = PhotinoBlazorAppBuilder.CreateDefault(args);
         builder.Services.AddSingleton(new LauncherPaths());
         builder.Services.AddSingleton<ProfileStore>();

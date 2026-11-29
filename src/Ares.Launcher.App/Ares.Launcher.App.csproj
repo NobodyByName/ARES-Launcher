@@ -6,6 +6,7 @@
     <Description>ARES-Launcher selects independent ARES hosts and launches the original ARC Raiders client.</Description>
     <RootNamespace>Ares.Launcher.App</RootNamespace>
     <ApplicationIcon>wwwroot/img/ares.ico</ApplicationIcon>
+    <AllowUnsafeBlocks>true</AllowUnsafeBlocks>
   </PropertyGroup>
 
   <ItemGroup>

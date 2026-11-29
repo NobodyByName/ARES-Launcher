@@ -25,9 +25,17 @@ tested at all.
   are detected automatically. Reading the game's encrypted archive needs its archive keys, which
   the launcher fetches from the chosen ARES-Host (`GET /ares/v1/archive-keys`) unless they are
   entered in Settings. The launcher itself contains no game keys.
-- The server list checks each server every 15 s (`GET /ares/v1/status`): online/offline, latency,
-  raids active/capacity, players in raids, name and message of the day, and a warning when the
-  server's game build differs from the installed one.
+- The server list checks each server every 15 s (`GET /ares/v1/status`): online/offline, latency
+  (to the server's backend, shown as bars), raids active/capacity, players in raids, name and message
+  of the day, and a warning when the server's game build differs from the installed one. Each entry
+  shows "server name (local name)", the account it is signed in with and the play time counted on
+  it; entries are edited from their ⋯ menu and reordered by their drag handle.
+- Play signs in with the saved sign-in, or asks for the account and password when there is none.
+  While the game runs the launcher shows an "In play" page (session and total play time, live
+  server status, Close game); the server list stays editable with Play disabled, and an "In play"
+  badge in the header leads back. It returns to the list when the game closes. Play is refused while any
+  copy of the game is running, including one started outside the launcher (found by its command
+  line in the process list).
 
 Limitations:
 

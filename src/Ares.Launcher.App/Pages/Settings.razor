@@ -1,12 +1,6 @@
 @page "/settings"
 @inject LauncherPaths Paths
-
-<div class="titlebar"><h1>Settings</h1></div>
-
-@if (_message is not null)
-{
-    <div class="notice @_messageKind" role="status">@_message</div>
-}
+@inject Notifications Notifications
 
 <div class="card">
     <div class="form">
@@ -38,14 +32,10 @@
     </div>
 </div>
 
-<details class="card about">
-    <summary>About ARES</summary>
+<section class="card about">
+    <h2>About ARES</h2>
     <div class="about-content">
         <p>The launcher uses your own ARC Raiders files and starts the original game. Game files, Steam settings and the running game are never modified.</p>
-        <div class="field">
-            <span class="field-label">Version</span>
-            <code>@LauncherVersion.Current</code>
-        </div>
         <div class="field">
             <span class="field-label">Profiles and configs</span>
             <code>@Paths.DataDirectory</code>
@@ -53,12 +43,10 @@
         <p>ARES is an independent, unofficial project, not affiliated with, endorsed by or sponsored by Embark Studios. ARC Raiders and related names and trademarks belong to their respective owners.</p>
         <p>Free software under the GNU General Public License, version 3 or later.</p>
     </div>
-</details>
+</section>
 
 @code {
     private string? _game, _steam, _proton, _pakKey, _containerKey, _detectedGame, _detectedSteam, _detectedProton;
-    private string? _message;
-    private string _messageKind = "info";
 
     protected override void OnInitialized()
     {
@@ -74,15 +62,13 @@
     {
         if (_game is { Length: > 0 } && !GameInstall.IsValidGameDirectory(_game))
         {
-            _message = $"That folder does not contain ARC Raiders ({GameInstall.ExecutableRelative}).";
-            _messageKind = "error";
+            Notifications.Show($"That folder does not contain ARC Raiders ({GameInstall.ExecutableRelative}).", ToastKind.Error);
             return;
         }
         bool hasPakKey = !string.IsNullOrWhiteSpace(_pakKey);
         if (hasPakKey != !string.IsNullOrWhiteSpace(_containerKey))
         {
-            _message = "Enter both archive keys, or leave both blank.";
-            _messageKind = "error";
+            Notifications.Show("Enter both archive keys, or leave both blank.", ToastKind.Error);
             return;
         }
         if (hasPakKey)
@@ -93,8 +79,7 @@
             }
             catch (FormatException e)
             {
-                _message = e.Message;
-                _messageKind = "error";
+                Notifications.Show(e.Message, ToastKind.Error);
                 return;
             }
         }
@@ -106,7 +91,6 @@
             PakKey = hasPakKey ? _pakKey!.Trim() : null,
             ContainerKey = hasPakKey ? _containerKey!.Trim() : null,
         }.Save(Paths);
-        _message = "Saved.";
-        _messageKind = "ok";
+        Notifications.Show("Settings saved.", ToastKind.Ok);
     }
 }

@@ -1,8 +1,13 @@
 @inherits LayoutComponentBase
 <div class="shell">
     <header class="app-header">
-        <div class="brand">ARES<span>Launcher</span></div>
+        <div class="brand">
+            <div>ARES<span>Launcher</span></div>
+            <div class="version">v@(LauncherVersion.Current)</div>
+        </div>
+        <Toasts />
         <nav aria-label="Main navigation">
+            <InPlayBadge />
             <NavLink href="" Match="NavLinkMatch.All">Servers</NavLink>
             <NavLink href="settings">Settings</NavLink>
         </nav>

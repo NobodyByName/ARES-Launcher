@@ -1,0 +1,102 @@
+@page "/playing"
+@inject GameSession Session
+@inject ProfileStore Store
+@inject ServerStatusBoard Statuses
+@inject NavigationManager Nav
+@implements IDisposable
+
+@if (Session.Active is { } game && Store.Load().FirstOrDefault(q => q.Id == game.ProfileId) is { } playing)
+{
+    ServerStatus st = Statuses.Of(playing);
+    DisplayName name = NameOf(playing, st);
+    TimeSpan session = DateTimeOffset.UtcNow - game.Started;
+    <section class="card in-play" aria-label="In play">
+        <div class="in-play-top">
+            <div class="eyebrow"><span class="dot online"></span>In play</div>
+            <div class="in-play-actions">
+                @if (_confirmStop)
+                {
+                    <span class="confirm-text">Close the game? Unsaved raid progress is lost.</span>
+                    <button @onclick="() => _confirmStop = false">Cancel</button>
+                    <button @onclick="StopGame">Close game</button>
+                }
+                else
+                {
+                    <button @onclick="() => _confirmStop = true">Close game</button>
+                }
+            </div>
+        </div>
+        <h1 class="in-play-title">
+            @name.Name
+            @if (name.Local is { } local)
+            {
+                <span class="local-name">(@local)</span>
+            }
+        </h1>
+        <div class="meta">
+            <span>@playing.Address</span>
+            <span>Signed in as <b>@game.Account</b></span>
+        </div>
+        <div class="clocks">
+            <div><span class="clock">@Duration(session)</span><span class="clock-label">this session</span></div>
+            <div><span class="clock">@Duration(game.PreviousPlayTime + session)</span><span class="clock-label">on this server</span></div>
+        </div>
+        <div class="server-status">
+            <span class="dot @st.State.ToString().ToLowerInvariant()"></span>
+            <span>Server @StateLabel(st)</span>
+            @if (st.State == ServerState.Online)
+            {
+                <span class="latency">@st.LatencyMs ms</span>
+            }
+        </div>
+        @if (st is { State: ServerState.Online, Document: { } d })
+        {
+            @if (!string.IsNullOrEmpty(d.Motd))
+            {
+                <p class="motd">@d.Motd</p>
+            }
+            <div class="server-stats">
+                <span><b>@d.PlayersInRaids</b> in raids</span>
+                <span><b>@(d.Raids?.Active ?? 0)/@(d.Raids?.Capacity ?? 0)</b> raids running</span>
+            </div>
+        }
+        else if (st.State == ServerState.Offline)
+        {
+            <p class="warning">The server is not answering: @st.Error</p>
+        }
+    </section>
+}
+
+@code {
+    private bool _confirmStop;
+
+    protected override void OnInitialized()
+    {
+        if (Session.Active is null)
+        {
+            Nav.NavigateTo("");
+            return;
+        }
+
+        Session.Changed += OnChanged;
+        Statuses.Changed += OnChanged;
+    }
+
+    private void OnChanged() => _ = InvokeAsync(() =>
+    {
+        _confirmStop &= Session.Active is not null;
+        StateHasChanged();
+    });
+
+    private void StopGame()
+    {
+        _confirmStop = false;
+        Session.StopGame();
+    }
+
+    public void Dispose()
+    {
+        Session.Changed -= OnChanged;
+        Statuses.Changed -= OnChanged;
+    }
+}

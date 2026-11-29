@@ -22,13 +22,15 @@ internal static class Program
         builder.Services.AddSingleton<SignInClient>();
         builder.Services.AddSingleton<GameSession>();
         builder.Services.AddSingleton<LaunchService>();
+        builder.Services.AddSingleton<Notifications>();
+        builder.Services.AddSingleton<ServerStatusBoard>();
         builder.RootComponents.Add<App>("app");
 
         PhotinoBlazorApp app = builder.Build();
         app.MainWindow
             .SetTitle("ARES-Launcher")
-            .SetSize(520, 760)
-            .SetMinSize(400, 560)
+            .SetSize(1100, 720)
+            .SetMinSize(640, 480)
             .Center();
         AppDomain.CurrentDomain.UnhandledException += (_, e) =>
             app.MainWindow.ShowMessage("Error", e.ExceptionObject.ToString());

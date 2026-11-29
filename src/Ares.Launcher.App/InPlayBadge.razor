@@ -1,0 +1,75 @@
+@* Header badge while the game runs: says why Play is unavailable and leads back to the In play page. It also opens
+   that page when a game starts, returns to the server list when it closes and reports how it closed. *@
+@inject GameSession Session
+@inject Notifications Notifications
+@inject NavigationManager Nav
+@implements IDisposable
+
+@if (Session.Active is { } game)
+{
+    <NavLink class="in-play-badge" href="playing" title="Back to the game">
+        <span class="dot online"></span>In play · @Duration(DateTimeOffset.UtcNow - game.Started)
+    </NavLink>
+}
+
+@code {
+    private ActiveGame? _active;
+    private EndedGame? _shownEnded;
+    private readonly CancellationTokenSource _stop = new();
+
+    protected override void OnInitialized()
+    {
+        _active = Session.Active;
+        _shownEnded = Session.LastEnded;
+        Session.Changed += OnChanged;
+        _ = TickAsync();
+    }
+
+    private void OnChanged() => _ = InvokeAsync(() =>
+    {
+        ActiveGame? active = Session.Active;
+        if (active is not null && active != _active)
+        {
+            Nav.NavigateTo("playing");
+        }
+
+        if (Session.LastEnded is { } ended && ended != _shownEnded)
+        {
+            _shownEnded = ended;
+            bool clean = ended.ExitCode is null or 0;
+            Notifications.Show(clean
+                ? $"Game closed after {Duration(ended.Duration)}."
+                : $"The game exited with code {ended.ExitCode} after {Duration(ended.Duration)}.", clean ? ToastKind.Ok : ToastKind.Error);
+            if (Nav.Uri.EndsWith("/playing", StringComparison.Ordinal))
+            {
+                Nav.NavigateTo("");
+            }
+        }
+
+        _active = active;
+        StateHasChanged();
+    });
+
+    /// <summary>Keeps the session clock current (minutes).</summary>
+    private async Task TickAsync()
+    {
+        using PeriodicTimer timer = new(TimeSpan.FromSeconds(15));
+        try
+        {
+            while (await timer.WaitForNextTickAsync(_stop.Token))
+            {
+                await InvokeAsync(StateHasChanged);
+            }
+        }
+        catch (OperationCanceledException)
+        {
+            // Window closing.
+        }
+    }
+
+    public void Dispose()
+    {
+        Session.Changed -= OnChanged;
+        _stop.Cancel();
+    }
+}

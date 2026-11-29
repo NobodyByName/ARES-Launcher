@@ -8,7 +8,7 @@
 
 [![License: GPL-3.0-or-later](https://img.shields.io/badge/license-GPL--3.0--or--later-blue)](LICENSE)
 [![.NET 10](https://img.shields.io/badge/.NET-10-512BD4)](global.json)
-[![Game: ARC Raiders 2.6.0](https://img.shields.io/badge/game-ARC%20Raiders%202.6.0-738456)](#requirements)
+[![Game: ARC Raiders](https://img.shields.io/badge/game-ARC%20Raiders-738456)](#requirements)
 [![Chat on Matrix](https://img.shields.io/badge/chat-Matrix-0dbd8b)](https://matrix.to/#/#ares-arc-raiders-emulation-server:matrix.org)
 
 <img src="docs/screenshots/1-server-list.png" alt="Server list with an online, a custom, a local and an offline server" width="820">
@@ -65,7 +65,7 @@
 
 ### Requirements
 
-- ARC Raiders 2.6.0 (build 26619995) installed.
+- **ARC Raiders 2.7.0, Steam build 26619995** installed.
 - Linux: Steam with Proton, the game launched once from Steam (this creates its Proton prefix), and WebKitGTK 4.1
   (`webkit2gtk-4.1` or `libwebkit2gtk-4.1-0`).
 - An account on an ARES server, from its operator.

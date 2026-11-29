@@ -1,0 +1,20 @@
+@inject Notifications Notifications
+@implements IDisposable
+
+<div class="toasts" aria-live="polite">
+    @foreach (Toast t in Notifications.Current)
+    {
+        <div class="toast @t.Kind.ToString().ToLowerInvariant() @(t.Leaving ? "leaving" : null)" @key="t.Id" role="@(t.Kind == ToastKind.Error ? "alert" : "status")">
+            <span>@t.Text</span>
+            <button class="toast-close" aria-label="Close notification" @onclick="() => Notifications.CloseAsync(t.Id)">✕</button>
+        </div>
+    }
+</div>
+
+@code {
+    protected override void OnInitialized() => Notifications.Changed += OnChanged;
+
+    private void OnChanged() => _ = InvokeAsync(StateHasChanged);
+
+    public void Dispose() => Notifications.Changed -= OnChanged;
+}

@@ -1,0 +1,147 @@
+name: Release
+
+# Every push to main is a new pre-release. Its version is the push date plus a counter for that day
+# (YYYYMMDDNN), and it lives only in the tag: the source always builds as "dev".
+
+on:
+  push:
+    branches: [main]
+
+concurrency:
+  group: release
+  cancel-in-progress: false
+
+permissions:
+  contents: read
+
+env:
+  RELEASE_TIMEZONE: Europe/Stockholm
+  APPIMAGETOOL_URL: https://github.com/AppImage/appimagetool/releases/download/1.9.1/appimagetool-x86_64.AppImage
+  APPIMAGETOOL_SHA256: ed4ce84f0d9caff66f50bcca6ff6f35aae54ce8135408b3fa33abfc3cb384eb0
+  APPIMAGE_RUNTIME_URL: https://github.com/AppImage/type2-runtime/releases/download/20251108/runtime-x86_64
+  APPIMAGE_RUNTIME_SHA256: 2fca8b443c92510f1483a883f60061ad09b46b978b2631c807cd873a47ec260d
+
+jobs:
+  ci:
+    uses: ./.github/workflows/ci.yml
+
+  release:
+    needs: ci
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+      id-token: write
+      attestations: write
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          path: a
+          fetch-depth: 0
+      # A second checkout in another folder: both must give the same packages.
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          path: b
+      - uses: actions/setup-dotnet@0f4a354dd5547a28c70b7853dbd95d5b67886e73 # v6.1.0
+        with:
+          global-json-file: a/global.json
+
+      - name: Choose the version
+        id: version
+        working-directory: a
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          version=$(git tag --points-at HEAD | grep -E '^20[0-9]{8}$' | sort | tail -n 1 || true)
+          if [ -n "$version" ] && gh release view "$version" > /dev/null 2>&1; then
+            echo "$version is already released."
+            echo "skip=true" >> "$GITHUB_OUTPUT"
+            exit 0
+          fi
+          if [ -z "$version" ]; then
+            day=$(TZ=$RELEASE_TIMEZONE date +%Y%m%d)
+            last=$(git tag --list "${day}[0-9][0-9]" | sort | tail -n 1)
+            counter=$(( ${last:+10#${last:8:2}} + 1 ))
+            if [ "$counter" -gt 99 ]; then
+              echo "No version left for $day." >&2
+              exit 1
+            fi
+            version=$day$(printf '%02d' "$counter")
+          fi
+          previous=$(git tag --list '20[0-9]*' --merged HEAD | grep -E '^20[0-9]{8}$' | grep -v "^$version$" | sort | tail -n 1 || true)
+          echo "Version $version (previous: ${previous:-none})"
+          echo "version=$version" >> "$GITHUB_OUTPUT"
+          echo "previous=$previous" >> "$GITHUB_OUTPUT"
+
+      - name: Get the AppImage tools
+        if: steps.version.outputs.skip != 'true'
+        run: |
+          tools=$RUNNER_TEMP/appimage
+          mkdir -p "$tools"
+          curl -fsSL -o "$tools/appimagetool" "$APPIMAGETOOL_URL"
+          curl -fsSL -o "$tools/runtime" "$APPIMAGE_RUNTIME_URL"
+          echo "$APPIMAGETOOL_SHA256  $tools/appimagetool" | sha256sum -c -
+          echo "$APPIMAGE_RUNTIME_SHA256  $tools/runtime" | sha256sum -c -
+          chmod +x "$tools/appimagetool"
+          echo "APPIMAGETOOL=$tools/appimagetool" >> "$GITHUB_ENV"
+          echo "APPIMAGE_RUNTIME=$tools/runtime" >> "$GITHUB_ENV"
+
+      - name: Package
+        if: steps.version.outputs.skip != 'true'
+        env:
+          VERSION: ${{ steps.version.outputs.version }}
+        run: |
+          export SOURCE_DATE_EPOCH=$(git -C a log -1 --format=%ct)
+          for rid in linux-x64 win-x64; do
+            a/tools/package.sh "$VERSION" "$rid" out-a
+            b/tools/package.sh "$VERSION" "$rid" out-b
+          done
+
+      - name: Check the packages
+        if: steps.version.outputs.skip != 'true'
+        run: |
+          # Identical output from two folders means no build-machine path reached the binaries.
+          diff -r out-a/stage out-b/stage
+          (cd out-a && sha256sum *.AppImage *.tar.gz *.zip) > a.sums
+          (cd out-b && sha256sum *.AppImage *.tar.gz *.zip) > b.sums
+          diff a.sums b.sums
+          if grep -r -a -l -E '/home/|C:\\Users\\' out-a/stage; then
+            echo "Build-machine paths found in the files above." >&2
+            exit 1
+          fi
+          cd out-a
+          sha256sum *.AppImage *.tar.gz *.zip > SHA256SUMS.txt
+          cat SHA256SUMS.txt
+
+      - uses: actions/attest-build-provenance@4d101475d8b20a2381f78447822ac1eab6504dd8 # v4.2.2
+        if: steps.version.outputs.skip != 'true'
+        with:
+          subject-path: |
+            out-a/*.AppImage
+            out-a/*.tar.gz
+            out-a/*.zip
+
+      - name: Publish the pre-release
+        if: steps.version.outputs.skip != 'true'
+        working-directory: a
+        env:
+          GH_TOKEN: ${{ github.token }}
+          VERSION: ${{ steps.version.outputs.version }}
+          PREVIOUS: ${{ steps.version.outputs.previous }}
+        run: |
+          notes=$RUNNER_TEMP/notes.md
+          {
+            if [ -n "$PREVIOUS" ]; then
+              echo "Changes since $PREVIOUS:"
+              echo
+              git log --no-merges --format='- %s' "$PREVIOUS..HEAD"
+            else
+              echo "First pre-release."
+            fi
+            echo
+            echo "Linux: the AppImage or the tar.gz; both need WebKitGTK 4.1 (the launcher says how to install it when it is missing)."
+            echo "Windows: the zip; needs the WebView2 Runtime. The Windows build is untested."
+            echo "Checksums are in SHA256SUMS.txt."
+          } > "$notes"
+          gh release create "$VERSION" --target "$GITHUB_SHA" --prerelease \
+            --title "ARES-Launcher $VERSION" --notes-file "$notes" \
+            ../out-a/*.AppImage ../out-a/*.tar.gz ../out-a/*.zip ../out-a/SHA256SUMS.txt

@@ -28,7 +28,8 @@ public sealed class GameSession : IDisposable
     {
         _store = store;
         ExternalGameRunning = GameProcesses.FindRunning().Count > 0;
-        _ = WatchAsync();
+        // On the thread pool: the process list scan must not run on the UI thread that resolved this service.
+        _ = Task.Run(WatchAsync);
     }
 
     /// <summary>The game this launcher started, while it runs.</summary>

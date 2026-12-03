@@ -9,7 +9,7 @@
 [![License: GPL-3.0-or-later](https://img.shields.io/badge/license-GPL--3.0--or--later-blue)](LICENSE)
 [![.NET 10](https://img.shields.io/badge/.NET-10-512BD4)](global.json)
 [![Game: ARC Raiders](https://img.shields.io/badge/game-ARC%20Raiders-738456)](#requirements)
-[![Chat on Matrix](https://img.shields.io/badge/chat-Matrix-0dbd8b)](https://matrix.to/#/#ares-arc-raiders-emulation-server:matrix.org)
+[![Chat on Fluxer](https://img.shields.io/badge/chat-Fluxer-4641d9)](https://fluxer.gg/8OkAz5OZ)
 
 <img src="docs/screenshots/1-server-list.png" alt="Server list with an online, a custom, a local and an offline server" width="820">
 
@@ -58,7 +58,7 @@
 
 > [!TIP]
 > **Help wanted:** if you have ARC Raiders and want to try joining an ARES server over the internet,
-> say hi in the [Matrix room](https://matrix.to/#/#ares-arc-raiders-emulation-server:matrix.org).
+> say hi in the [Fluxer server](https://fluxer.gg/8OkAz5OZ).
 > Windows players are especially welcome.
 
 ## Getting started

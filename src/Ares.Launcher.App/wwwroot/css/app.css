@@ -25,6 +25,7 @@ html, body { margin: 0; height: 100%; background: var(--bg); color: var(--text);
 .app-header a { color: var(--muted); text-decoration: none; padding: 7px 10px; border-radius: 7px; font-size: 13px; }
 .app-header a.active { background: #292c33; color: var(--text); }
 .app-header a:hover { color: var(--text); background: var(--panel); }
+.app-header button.community { display: inline-flex; align-items: center; padding: 7px 8px; margin-left: 4px; }
 main { flex: 1; min-height: 0; overflow: auto; padding: 24px; scrollbar-gutter: stable; }
 h1 { font-size: 20px; font-weight: 650; margin: 0; letter-spacing: -.3px; }
 p { margin: 0; }

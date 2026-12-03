@@ -13,7 +13,29 @@
             <InPlayBadge />
             <NavLink href="" Match="NavLinkMatch.All">Servers</NavLink>
             <NavLink href="settings">Settings</NavLink>
+            <button class="quiet community" title="Join the ARES community on Fluxer" aria-label="Join the ARES community on Fluxer" @onclick="OpenCommunity">
+                <Icons Name="chat" />
+            </button>
         </nav>
     </header>
     <main>@Body</main>
 </div>
+
+@code {
+    private const string CommunityUrl = "https://fluxer.gg/8OkAz5OZ";
+
+    [Inject] private Notifications Notifications { get; set; } = default!;
+
+    // The Photino web view must not navigate away from the app, so the invite opens in the system browser.
+    private void OpenCommunity()
+    {
+        try
+        {
+            Process.Start(new ProcessStartInfo(CommunityUrl) { UseShellExecute = true })?.Dispose();
+        }
+        catch (Exception e) when (e is System.ComponentModel.Win32Exception or InvalidOperationException)
+        {
+            Notifications.Show($"Could not open a browser. Join us at {CommunityUrl}", ToastKind.Error);
+        }
+    }
+}

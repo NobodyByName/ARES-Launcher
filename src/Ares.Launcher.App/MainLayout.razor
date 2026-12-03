@@ -24,7 +24,7 @@
 @code {
     private const string CommunityUrl = "https://fluxer.gg/8OkAz5OZ";
 
-    [Inject] private Notifications Notifications { get; set; } = default!;
+    [Inject] private Notifications Notifications { get; set; } = null!;
 
     // The Photino web view must not navigate away from the app, so the invite opens in the system browser.
     private void OpenCommunity()

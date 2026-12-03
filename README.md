@@ -52,7 +52,7 @@
 | Area | State |
 | --- | --- |
 | Linux (Proton) | ✅ Signs in to an ARES-Host, reaches the main menu and joins a Dam raid |
-| Windows | ⚠️ Not tested yet |
+| Windows | ✅ Built from source; signs in to an ARES-Host, reaches the main menu and joins a Dam raid |
 | Over the internet | ⚠️ Tested on one PC only (loopback and its own LAN address) |
 | Per-server game settings | ⚠️ Settings are shared with official play; separate settings are planned |
 

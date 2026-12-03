@@ -65,7 +65,7 @@
 
 ### Requirements
 
-- **ARC Raiders 2.7.0, Steam build 26619995** installed.
+- **ARC Raiders, Steam build 26619995** installed.
 - Linux: Steam with Proton, the game launched once from Steam (this creates its Proton prefix), and WebKitGTK 4.1
   (`webkit2gtk-4.1` or `libwebkit2gtk-4.1-0`). If it is missing, the launcher says which package to install.
 - Windows: the Microsoft Edge WebView2 Runtime (included in current Windows 10 and 11). If it is missing, the

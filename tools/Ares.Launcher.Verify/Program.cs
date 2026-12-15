@@ -11,9 +11,9 @@ using Ares.Launcher.Core.Config;
 using Ares.Launcher.Core.Game;
 using Ares.Launcher.Core.Profiles;
 
-const string SupportedBuild = "26619995";
-const string ConfigSha256 = "2e2ed5f463664f7c51e9d9487cfa933a22e875e21e2e7ccbd6d3b36d48b4878e";
-const string LoopbackBootstrapSha256 = "1bcc8dac182906afa60845e7aaa6a0d543594c68dee8035bace392334b6f6563";
+const string SupportedBuild = "27291732";
+const string ConfigSha256 = "76677b91ec65ffa3588febd9ec58895c35814c8aff89e1ce76bc90dfc7d6bd7e";
+const string LoopbackBootstrapSha256 = "f747b579c4f40fd055a05df58777c2fe8fac4ad76c4825aeddb4c6028f686180";
 
 if (args.Length is < 2 or > 3 || args[0] != "--keys")
 {

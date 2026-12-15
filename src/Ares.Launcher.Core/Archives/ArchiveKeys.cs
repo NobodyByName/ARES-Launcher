@@ -27,7 +27,8 @@ public sealed record ArchiveKeys(byte[] PakKey, IReadOnlyList<uint> ContainerKey
 
     /// <summary>
     /// Parses a keys file (the format ARES-Host operators use): a <c>pak-key = …</c> line and a
-    /// <c>container-key = …</c> line; <c>#</c> starts a comment.
+    /// <c>container-key = …</c> line; <c>#</c> starts a comment. A <c>toc-key = …</c> line is ignored (the launcher does
+    /// not need it).
     /// </summary>
     /// <exception cref="FormatException">The text is not a valid keys file.</exception>
     public static ArchiveKeys ParseFile(string text)
@@ -60,6 +61,8 @@ public sealed record ArchiveKeys(byte[] PakKey, IReadOnlyList<uint> ContainerKey
                     break;
                 case PakKeyName or ContainerKeyName:
                     throw new FormatException($"'{name}' is given twice");
+                case "toc-key":
+                    break;
                 default:
                     throw new FormatException($"Unknown key '{name}'");
             }

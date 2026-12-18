@@ -6,6 +6,7 @@
 
   <ItemGroup>
     <InternalsVisibleTo Include="Ares.Launcher.Verify" />
+    <InternalsVisibleTo Include="Ares.Launcher.Core.Tests" />
   </ItemGroup>
 
 </Project>

@@ -1,4 +1,5 @@
 using System.Text.Json.Serialization;
+using Ares.Launcher.Core.Data;
 
 namespace Ares.Launcher.Core.Accounts;
 
@@ -13,6 +14,9 @@ public sealed record SavedSignIn(
     [property: JsonPropertyName("iterations")] int Iterations,
     [property: JsonPropertyName("key")] string Key)
 {
+    [JsonPropertyName(DataMigrator.FormatProperty)]
+    public int FormatVersion { get; init; } = DataMigrator.SignInFormat;
+
     /// <summary>Whether this sign-in belongs to <paramref name="name"/> (account names ignore case).</summary>
     public bool Matches(string name) => string.Equals(Name, name.Trim(), StringComparison.OrdinalIgnoreCase);
 }

@@ -4,13 +4,19 @@ namespace Ares.Launcher.Core;
 public sealed class LauncherPaths
 {
     public string DataDirectory { get; }
-    public string SettingsFile => Path.Combine(DataDirectory, "settings.json");
+    public string SettingsFile => Path.Combine(DataDirectory, Data.PlayerData.SettingsFile);
+
+    /// <summary>Downloaded and unpacked updates, and the state of the last update.</summary>
+    public string UpdatesDirectory => Path.Combine(DataDirectory, "updates");
+
+    /// <summary>Copies of the player's data taken before each update or data format change.</summary>
+    public string BackupsDirectory => Path.Combine(DataDirectory, "backups");
 
     public LauncherPaths(string? overrideDirectory = null)
     {
         if (overrideDirectory is not null)
         {
-            DataDirectory = overrideDirectory;
+            DataDirectory = Path.GetFullPath(overrideDirectory);
             return;
         }
         string root = OperatingSystem.IsWindows()

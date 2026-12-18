@@ -1,4 +1,6 @@
 using System.Text.Json;
+using System.Text.Json.Serialization;
+using Ares.Launcher.Core.Data;
 
 namespace Ares.Launcher.Core;
 
@@ -6,6 +8,9 @@ namespace Ares.Launcher.Core;
 public sealed record LauncherSettings
 {
     private static readonly JsonSerializerOptions s_indented = new() { WriteIndented = true };
+
+    [JsonPropertyName(DataMigrator.FormatProperty)]
+    public int FormatVersion { get; init; } = DataMigrator.SettingsFormat;
 
     public string? GameDirectory { get; init; }
     public string? ProtonPath { get; init; }
@@ -25,6 +30,6 @@ public sealed record LauncherSettings
     public void Save(LauncherPaths paths)
     {
         Directory.CreateDirectory(paths.DataDirectory);
-        File.WriteAllText(paths.SettingsFile, JsonSerializer.Serialize(this, s_indented));
+        PlayerData.Write(paths.SettingsFile, JsonSerializer.Serialize(this with { FormatVersion = DataMigrator.SettingsFormat }, s_indented));
     }
 }

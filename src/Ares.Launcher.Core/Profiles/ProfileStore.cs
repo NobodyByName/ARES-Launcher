@@ -2,6 +2,7 @@ using System.Text.Json;
 using System.Text.Json.Serialization;
 using System.Text.RegularExpressions;
 using Ares.Launcher.Core.Accounts;
+using Ares.Launcher.Core.Data;
 
 namespace Ares.Launcher.Core.Profiles;
 
@@ -14,7 +15,7 @@ public sealed partial class ProfileStore(LauncherPaths paths)
         Converters = { new JsonStringEnumConverter() },
     };
 
-    private readonly string _file = Path.Combine(paths.DataDirectory, "profiles.json");
+    private readonly string _file = Path.Combine(paths.DataDirectory, PlayerData.ProfilesFile);
 
     private string ProfilesDirectory { get; } = Path.Combine(paths.DataDirectory, "profiles");
 
@@ -25,7 +26,7 @@ public sealed partial class ProfileStore(LauncherPaths paths)
             return [];
         }
 
-        List<ServerProfile> profiles = JsonSerializer.Deserialize<List<ServerProfile>>(File.ReadAllText(_file), s_json) ?? [];
+        List<ServerProfile> profiles = JsonSerializer.Deserialize<ProfilesFile>(File.ReadAllText(_file), s_json)?.Servers ?? [];
         // Older launchers stored the address as the name when none was given.
         return [.. profiles.Select(p => p.LocalName is { } name && (name.Trim().Length == 0 || name == $"{p.Host}:{p.Port}") ? p with { LocalName = null } : p)];
     }
@@ -33,14 +34,12 @@ public sealed partial class ProfileStore(LauncherPaths paths)
     private void Save(List<ServerProfile> profiles)
     {
         Directory.CreateDirectory(Path.GetDirectoryName(_file)!);
-        string temp = _file + ".tmp";
-        File.WriteAllText(temp, JsonSerializer.Serialize(profiles, s_json));
-        File.Move(temp, _file, overwrite: true);
+        PlayerData.Write(_file, JsonSerializer.Serialize(new ProfilesFile { Servers = profiles }, s_json));
     }
 
     public string DirectoryFor(ServerProfile profile) => Path.Combine(ProfilesDirectory, profile.Id);
 
-    private string SignInFile(ServerProfile profile) => Path.Combine(DirectoryFor(profile), "sign-in.json");
+    private string SignInFile(ServerProfile profile) => Path.Combine(DirectoryFor(profile), PlayerData.SignInFile);
 
     /// <summary>The "Remember me" sign-in for this server, or null when there is none or the file is unreadable.</summary>
     public SavedSignIn? LoadSignIn(ServerProfile profile)
@@ -192,6 +191,16 @@ public sealed partial class ProfileStore(LauncherPaths paths)
         {
             Directory.Delete(dir, recursive: true);
         }
+    }
+
+    /// <summary><c>profiles.json</c>: the saved servers in list order.</summary>
+    private sealed record ProfilesFile
+    {
+        [JsonPropertyName(DataMigrator.FormatProperty)]
+        public int FormatVersion { get; init; } = DataMigrator.ProfilesFormat;
+
+        [JsonPropertyName("servers")]
+        public List<ServerProfile> Servers { get; init; } = [];
     }
 
     [GeneratedRegex("[^a-z0-9]+")]

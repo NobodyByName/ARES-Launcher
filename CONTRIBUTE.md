@@ -44,8 +44,24 @@ matchmaking. Direct-start URLs, scripted travel, map previews and client listen 
 ```sh
 dotnet build ARES-Launcher.slnx
 dotnet format ARES-Launcher.slnx --verify-no-changes
+dotnet test --solution ARES-Launcher.slnx
 dotnet run --project tools/Ares.Launcher.Verify -- --keys <archive keys file>   # needs the supported game build installed
 ```
+
+CI also packages two versions of the current commit and lets the older one update itself to the newer one
+(`tools/Ares.Launcher.Release upgrade-test`) on Linux (tar.gz, AppImage) and Windows (zip).
+
+## Updates and saved data
+
+Every release must install over any older one, so:
+
+- Never rename or remove a field of `update.json` (`UpdateManifest`) or change what `--apply-update`, `--wait-pid`,
+  `--data` and `--restart` mean. Older launchers rely on them to install newer ones.
+- To change a player data file's shape, add a step to `DataMigrator` (format `n` to `n + 1`) with a test that
+  migrates a file of the old format. Never remove steps: a launcher many versions behind runs all of them.
+- A release that older launchers cannot play with (a new game build, a changed server API) needs a commit with the
+  trailer `Update-Required: yes`. The release then becomes the minimum version, and older launchers show
+  **Update now** instead of **Play**.
 
 Code style is defined in `.editorconfig` (dotnet/runtime conventions; explicit types instead of
 `var`) and enforced at build time; warnings are errors. Fix the code instead of suppressing

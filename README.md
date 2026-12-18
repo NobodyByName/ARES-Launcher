@@ -35,6 +35,8 @@
   game memory and the official setup are never touched, and launching the game normally still
   connects to the official servers.
 - **Build check:** a warning when a server runs a different game build than yours.
+- **Automatic updates:** new versions download in the background and install when you close the launcher, or
+  right away with **Restart to update**. Your servers, settings and saved sign-ins carry over.
 
 <table>
   <tr>
@@ -53,11 +55,11 @@
 | --- | --- |
 | Linux (Proton) | ✅ Signs in to an ARES-Host, reaches the main menu and joins a Dam raid |
 | Windows | ✅ Built from source; signs in to an ARES-Host, reaches the main menu and joins a Dam raid |
-| Over the internet | ⚠️ Tested on one PC only (loopback and its own LAN address) |
+| Over the internet | ✅ Players on Linux and Windows joined a remote ARES server and raided together |
 | Per-server game settings | ⚠️ Settings are shared with official play; separate settings are planned |
 
 > [!TIP]
-> **Help wanted:** if you have ARC Raiders and want to try joining an ARES server over the internet,
+> **Help wanted:** if you have ARC Raiders and want to join test raids on an ARES server,
 > say hi in the [Fluxer server](https://fluxer.gg/8OkAz5OZ).
 > Windows players are especially welcome.
 
@@ -77,9 +79,12 @@
 Get the latest build from [Releases](https://github.com/NobodyByName/ARES-Launcher/releases). Every build is a
 pre-release for now, and the Windows build is untested.
 
-- Linux: `ARES-Launcher-<version>-x86_64.AppImage` (make it executable and run it), or the `linux-x64.tar.gz`
+- Linux: `ARES-Launcher-x86_64.AppImage` (make it executable and run it), or the `linux-x64.tar.gz`
   (extract and run `ARES-Launcher`).
 - Windows: extract the `win-x64.zip` and run `ARES-Launcher.exe`.
+
+After that the launcher keeps itself up to date (see [How updates work](#more-details)). Versions released before
+automatic updates existed need one more manual download.
 
 Each release lists SHA-256 checksums in `SHA256SUMS.txt` and has a GitHub build attestation
 (`gh attestation verify <file> --repo NobodyByName/ARES-Launcher`).
@@ -146,6 +151,30 @@ keys. Server status comes from `GET /ares/v1/status`; the ping is measured to th
 | `settings.json` | Folder and archive-key overrides |
 | `profiles/<id>/server.bin` | Generated at each Play |
 | `profiles/<id>/sign-in.json` | Only with "Remember me" |
+| `backups/` | Copies of the files above, taken before each update (the newest 5) |
+| `updates/` | Downloaded updates and the last update's log |
+
+Each of these JSON files records its `formatVersion`. A newer launcher converts older files when it updates and
+keeps a backup first.
+
+</details>
+
+<details>
+<summary><b>How updates work</b></summary>
+
+The launcher checks this repository's releases (pre-releases included) when it starts and every four hours. When
+there is a newer version for your package (tar.gz, AppImage or zip), it downloads it in the background, checks its
+size and SHA-256 against the release's `update.json`, and unpacks it into `updates/`. Nothing changes until you
+close the launcher or choose **Restart to update**; starting the launcher never waits for an update.
+
+The new version then installs itself. It converts a copy of your data to its format, backs your data up, replaces
+the program files (only files a release installed; anything else in the folder stays), checks itself with
+`--self-test`, and only then puts the converted data in place. If anything fails, the previous version and your data
+are put back, and the launcher tells you at its next start. The AppImage is replaced in place, keeping its name.
+If the folder needs administrator rights, the launcher asks for them (the Windows prompt, or `pkexec` on Linux).
+
+When a release is required to keep playing with current servers, older launchers show **Update now** instead of
+**Play**. Builds from source never update themselves.
 
 </details>
 
@@ -169,7 +198,9 @@ For a new build, run the verifier with the new build's archive keys, check that 
 | --- | --- |
 | `src/Ares.Launcher.Core` | Archive reading, config rewrite, profiles, install detection, game start and tracking |
 | `src/Ares.Launcher.App` | Photino.Blazor desktop UI (`ARES-Launcher` executable) |
+| `tests/Ares.Launcher.Core.Tests` | Unit tests (updates, data formats) |
 | `tools/Ares.Launcher.Verify` | Self-checks against a stock install of the supported build |
+| `tools/Ares.Launcher.Release` | Release helpers: install manifests, `update.json`, the upgrade test |
 
 Versions are release dates with a counter, `YYYYMMDDNN` (for example `2026110201`). Every push to `main` is a
 release: the release workflow picks the next version and tags it, and builds from source show `dev`. The .NET

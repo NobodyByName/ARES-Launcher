@@ -94,7 +94,10 @@
                         }
                     </div>
                     <div class="server-side">
-                        <span class="ping @PingClass(st)" title="@PingTitle(st)" aria-label="@PingTitle(st)"><i></i><i></i><i></i><i></i></span>
+                        <span class="ping-meter">
+                            <span class="ping @PingClass(st)" aria-hidden="true"><i></i><i></i><i></i><i></i></span>
+                            <span class="ping-ms">@(st.State == ServerState.Online ? $"{st.LatencyMs} ms" : null)</span>
+                        </span>
                         <div class="server-buttons">
                             <button class="primary play" aria-label="Play on @title" title="@PlayTitle(st)" @onclick="() => Play(p)"
                                     disabled="@(_busy || Session.Busy || _gameDirectory is null || st.State == ServerState.Offline)">
@@ -250,13 +253,6 @@
         { State: ServerState.Online } => "ping-1",
         { State: ServerState.Offline } => "ping-off",
         _ => "ping-unknown",
-    };
-
-    private static string PingTitle(ServerStatus st) => st.State switch
-    {
-        ServerState.Online => $"Ping {st.LatencyMs} ms (to the server's backend)",
-        ServerState.Offline => $"Offline: {st.Error}",
-        _ => $"Server {StateLabel(st)}",
     };
 
     protected override void OnInitialized()

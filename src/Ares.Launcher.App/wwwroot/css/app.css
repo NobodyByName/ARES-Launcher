@@ -106,6 +106,8 @@ body[data-dragging], body[data-dragging] * { user-select: none; cursor: grabbing
 .add-server:hover { color: var(--text); border-color: #4a505c; background: #1a1d22; }
 .list-actions .refresh { flex: none; width: 128px; border-radius: 12px; padding: 12px 0; text-align: center; }
 
+.ping-meter { display: inline-flex; align-items: center; gap: 6px; }
+.ping-ms { min-width: 6ch; font-size: 12px; color: var(--muted); font-variant-numeric: tabular-nums; white-space: nowrap; }
 .ping { display: inline-flex; align-items: flex-end; gap: 2px; height: 14px; }
 .ping i { width: 4px; border-radius: 1px; background: #3a3f49; }
 .ping i:nth-child(1) { height: 25%; } .ping i:nth-child(2) { height: 50%; } .ping i:nth-child(3) { height: 75%; } .ping i:nth-child(4) { height: 100%; }

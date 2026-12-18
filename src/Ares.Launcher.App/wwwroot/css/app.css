@@ -167,3 +167,8 @@ body[data-dragging], body[data-dragging] * { user-select: none; cursor: grabbing
     .server.card { flex-direction: column; }
     .server-side { flex-direction: row; align-items: center; }
 }
+
+/* Launcher updates */
+.app-header button.update-ready { margin-right: 8px; border-color: #6b5a2b; color: var(--accent); font-weight: 600; }
+.notice.update-required { display: flex; align-items: center; gap: 12px; flex-wrap: wrap; }
+.notice.update-required span:first-child { flex: 1; }

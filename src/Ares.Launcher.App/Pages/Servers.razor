@@ -5,6 +5,7 @@
 @inject LauncherPaths Paths
 @inject ServerStatusBoard Statuses
 @inject Notifications Notifications
+@inject UpdateService Updates
 @inject IJSRuntime Js
 @implements IDisposable
 
@@ -100,7 +101,7 @@
                         </span>
                         <div class="server-buttons">
                             <button class="primary play" aria-label="Play on @title" title="@PlayTitle(st)" @onclick="() => Play(p)"
-                                    disabled="@(_busy || Session.Busy || _gameDirectory is null || st.State == ServerState.Offline)">
+                                    disabled="@(_busy || Session.Busy || _gameDirectory is null || st.State == ServerState.Offline || Updates.Required)">
                                 <Icons Name="@(_launchingId == p.Id ? "spinner" : "play")" />
                             </button>
                             <div class="menu-anchor">
@@ -240,7 +241,8 @@
 
     private SavedSignIn? SavedOf(ServerProfile p) => _saved.TryGetValue(p.Id, out SavedSignIn? s) ? s : _saved[p.Id] = Store.LoadSignIn(p);
 
-    private string? PlayTitle(ServerStatus st) => Session.Active is not null ? "The game is already running"
+    private string? PlayTitle(ServerStatus st) => Updates.Required ? "Update the launcher first"
+        : Session.Active is not null ? "The game is already running"
         : Session.ExternalGameRunning ? "ARC Raiders is already running outside the launcher"
         : st.State == ServerState.Offline ? "Server unreachable"
         : null;
@@ -262,6 +264,7 @@
         _installedBuild = _gameDirectory is null ? null : GameInstall.ReadInstalledBuild(_gameDirectory);
         Session.Changed += OnChanged;
         Statuses.Changed += OnChanged;
+        Updates.Changed += OnChanged;
     }
 
     protected override async Task OnAfterRenderAsync(bool firstRender)
@@ -284,6 +287,7 @@
     {
         Session.Changed -= OnChanged;
         Statuses.Changed -= OnChanged;
+        Updates.Changed -= OnChanged;
         _self?.Dispose();
     }
 

@@ -3,6 +3,7 @@ using Ares.Launcher.Core.Accounts;
 using Ares.Launcher.Core.Game;
 using Ares.Launcher.Core.Profiles;
 using Ares.Launcher.Core.Servers;
+using Ares.Launcher.Core.Updates;
 using Microsoft.Extensions.DependencyInjection;
 using Photino.Blazor;
 
@@ -13,14 +14,29 @@ internal static class Program
     [STAThread]
     private static void Main(string[] args)
     {
+        CommandLine command = new(args);
+        LauncherPaths paths = new(command.Value(UpdateOptions.Data));
+        if (UpdateCommands.Run(command, paths) is { } exitCode)
+        {
+            Environment.ExitCode = exitCode;
+            return;
+        }
+
         if (!WebRuntimeCheck.Passes())
         {
             Environment.ExitCode = 1;
             return;
         }
 
-        PhotinoBlazorAppBuilder builder = PhotinoBlazorAppBuilder.CreateDefault(args);
-        builder.Services.AddSingleton(new LauncherPaths());
+        if (UpdateCommands.HandOffBeforeStart(paths, args))
+        {
+            return;
+        }
+
+        string? dataProblem = UpdateCommands.MigrateData(paths);
+
+        PhotinoBlazorAppBuilder builder = PhotinoBlazorAppBuilder.CreateDefault(command.Without(UpdateOptions.Data, UpdateOptions.HealthMarker));
+        builder.Services.AddSingleton(paths);
         builder.Services.AddSingleton<ProfileStore>();
         builder.Services.AddSingleton<GameStarter>();
         builder.Services.AddSingleton<ServerStatusClient>();
@@ -30,6 +46,7 @@ internal static class Program
         builder.Services.AddSingleton<LaunchService>();
         builder.Services.AddSingleton<Notifications>();
         builder.Services.AddSingleton<ServerStatusBoard>();
+        builder.Services.AddSingleton<UpdateService>();
         builder.RootComponents.Add<App>("app");
 
         PhotinoBlazorApp app = builder.Build();
@@ -41,7 +58,20 @@ internal static class Program
             .Center();
         AppDomain.CurrentDomain.UnhandledException += (_, e) =>
             app.MainWindow.ShowMessage("Error", e.ExceptionObject.ToString());
+
+        if (dataProblem is not null)
+        {
+            app.Services.GetRequiredService<Notifications>().Show(dataProblem, ToastKind.Error);
+        }
+
+        UpdateService updates = app.Services.GetRequiredService<UpdateService>();
+        updates.HealthMarker = command.Value(UpdateOptions.HealthMarker);
+        updates.CloseWindow = () => app.MainWindow.Close();
+        updates.Start();
+        _ = Task.Run(() => UpdateCleanup.Run(paths, InstallInfo.Detect()));
+
         app.Run();
         app.Services.GetRequiredService<GameSession>().Dispose();
+        updates.OnExit();
     }
 }

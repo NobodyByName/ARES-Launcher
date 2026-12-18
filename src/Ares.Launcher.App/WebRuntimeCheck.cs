@@ -27,6 +27,10 @@ internal static partial class WebRuntimeCheck
         new("libnotify.so.4", "libnotify", "libnotify", "libnotify4", "libnotify", "libnotify4"),
     ];
 
+    /// <summary>Whether the web runtime the window needs is installed, without telling anyone.</summary>
+    public static bool IsAvailable() =>
+        OperatingSystem.IsWindows() ? HasWebView2() : !OperatingSystem.IsLinux() || s_linuxLibraries.All(static library => CanLoad(library.FileName));
+
     /// <summary>Returns <see langword="true"/> when the window can start; otherwise shows what to install.</summary>
     public static bool Passes()
     {

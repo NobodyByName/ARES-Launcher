@@ -3,7 +3,11 @@
     <Project Path="src/Ares.Launcher.App/Ares.Launcher.App.csproj" />
     <Project Path="src/Ares.Launcher.Core/Ares.Launcher.Core.csproj" />
   </Folder>
+  <Folder Name="/tests/">
+    <Project Path="tests/Ares.Launcher.Core.Tests/Ares.Launcher.Core.Tests.csproj" />
+  </Folder>
   <Folder Name="/tools/">
+    <Project Path="tools/Ares.Launcher.Release/Ares.Launcher.Release.csproj" />
     <Project Path="tools/Ares.Launcher.Verify/Ares.Launcher.Verify.csproj" />
   </Folder>
 </Solution>

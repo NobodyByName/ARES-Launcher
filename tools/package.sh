@@ -1,8 +1,10 @@
 #!/usr/bin/env bash
 # Builds the ARES-Launcher release packages for one runtime into <output dir>:
-#   linux-x64: ARES-Launcher-<version>-linux-x64.tar.gz and ARES-Launcher-<version>-x86_64.AppImage
+#   linux-x64: ARES-Launcher-<version>-linux-x64.tar.gz and ARES-Launcher-x86_64.AppImage
 #   win-x64:   ARES-Launcher-<version>-win-x64.zip
-# The AppImage needs APPIMAGETOOL (appimagetool) and APPIMAGE_RUNTIME (the type2 runtime file).
+# Every package holds an install-manifest.json listing its files, which updates rely on.
+# The AppImage needs APPIMAGETOOL (appimagetool) and APPIMAGE_RUNTIME (the type2 runtime file); tools/appimage-tools.sh
+# downloads both.
 # Usage: tools/package.sh <version> <runtime> <output dir>
 set -euo pipefail
 
@@ -22,8 +24,11 @@ app=$stage/$name
 rm -rf "$stage"
 mkdir -p "$app"
 
+dotnet build "$root/tools/Ares.Launcher.Release" -c Release -o "$out/release-tool" -v q -nologo
+release_tool() { dotnet "$out/release-tool/Ares.Launcher.Release.dll" "$@"; }
+
 dotnet publish "$root/src/Ares.Launcher.App" -c Release -r "$rid" --self-contained \
-    -p:PublishSingleFile=true -p:IncludeNativeLibrariesForSelfExtract=true -p:EnableCompressionInSingleFile=true \
+    -p:PublishSingleFile=true -p:EnableCompressionInSingleFile=true \
     -p:PublishDocumentationFile=false -p:PublishReferencesDocumentationFiles=false \
     -p:AresVersion="$version" -o "$app"
 
@@ -32,6 +37,7 @@ dotnet publish "$root/src/Ares.Launcher.App" -c Release -r "$rid" --self-contain
 stamp=${SOURCE_DATE_EPOCH:-$(git -C "$root" log -1 --format=%ct)}
 modified=$(LC_ALL=C date -u -d "@$stamp" '+%a, %d %b %Y %H:%M:%S GMT')
 sed -i -E "s/(\"Name\":\"Last-Modified\",\"Value\":\")[^\"]*\"/\1$modified\"/g" "$app/$name.staticwebassets.endpoints.json"
+release_tool install-manifest "$app" "$version" "$rid"
 find "$app" -exec touch -h -d "@$stamp" {} +
 
 case $rid in
@@ -45,6 +51,7 @@ case $rid in
         appdir=$stage/AppDir
         mkdir -p "$appdir/usr/lib"
         cp -a "$app" "$appdir/usr/lib/$name"
+        release_tool install-manifest "$appdir/usr/lib/$name" "$version" linux-x64-appimage
         cp "$root/src/Ares.Launcher.App/wwwroot/img/ares-icon.png" "$appdir/ares-launcher.png"
         ln -s ares-launcher.png "$appdir/.DirIcon"
         cat > "$appdir/ares-launcher.desktop" <<EOF
@@ -67,7 +74,7 @@ EOF
         ARCH=x86_64 APPIMAGE_EXTRACT_AND_RUN=1 SOURCE_DATE_EPOCH=$stamp \
             "${APPIMAGETOOL:?set APPIMAGETOOL to appimagetool}" --no-appstream \
             --runtime-file "${APPIMAGE_RUNTIME:?set APPIMAGE_RUNTIME to the type2 runtime}" \
-            "$appdir" "$out/$name-$version-x86_64.AppImage"
+            "$appdir" "$out/$name-x86_64.AppImage"
         ;;
     *)
         echo "unsupported runtime: $rid" >&2

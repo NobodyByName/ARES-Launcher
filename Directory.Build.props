@@ -38,6 +38,10 @@
     <InformationalVersion>$(AresVersion)</InformationalVersion>
     <IncludeSourceRevisionInInformationalVersion>false</IncludeSourceRevisionInInformationalVersion>
   </PropertyGroup>
+  <!-- Release packages update themselves; a build installed by a package manager sets AresSelfUpdate=false. -->
+  <ItemGroup>
+    <AssemblyMetadata Include="AresSelfUpdate" Value="$(AresSelfUpdate)" Condition="'$(AresSelfUpdate)' != ''" />
+  </ItemGroup>
   <Target Name="AresCheckVersion" BeforeTargets="BeforeBuild" Condition="'$(AresVersionValid)' != 'true'">
     <Error Text="AresVersion '$(AresVersion)' is neither dev nor YYYYMMDDNN (a date followed by a counter from 01)." />
   </Target>

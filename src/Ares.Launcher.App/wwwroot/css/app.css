@@ -199,5 +199,5 @@ body[data-dragging], body[data-dragging] * { user-select: none; cursor: grabbing
 .app-header .update-ready span { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; color: var(--muted); }
 .app-header .update-ready button { flex: none; padding: 4px 8px; color: var(--accent); font-weight: 600; }
 @media (max-width: 760px) { .app-header .update-ready span { display: none; } }
-.notice.update-required { display: flex; align-items: center; gap: 12px; flex-wrap: wrap; }
-.notice.update-required span:first-child { flex: 1; }
+.app-header .update-ready.required { border-color: #6b2a2c; background: #2a1617; }
+.app-header .update-ready.required span { color: var(--text); }

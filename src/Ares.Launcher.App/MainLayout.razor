@@ -10,7 +10,16 @@
             </div>
         </div>
         <Toasts />
-        @if (Updates is { Staged: { } staged, Required: false })
+        @if (Updates.Required)
+        {
+            <div class="update-ready required" role="alert">
+                <span title="@TooOld">@TooOld</span>
+                <button class="quiet" disabled="@(Updates.Staged is null || Updates.Restarting)" @onclick="Updates.RestartToUpdateAsync">
+                    @(Updates.Staged is null ? "Downloading…" : Updates.Restarting ? "Restarting…" : "Update now")
+                </button>
+            </div>
+        }
+        else if (Updates.Staged is { } staged)
         {
             <div class="update-ready" role="status">
                 <span title="Launcher v@(staged.Version) installs when you close the launcher.">Launcher v@(staged.Version) installs when you close the launcher.</span>
@@ -28,26 +37,13 @@
         </nav>
     </header>
     <main>
-        @if (Updates.Required)
-        {
-            <div class="notice error update-required" role="alert">
-                <span>This launcher is too old for the current servers and must update before you can play.</span>
-                @if (Updates.Staged is null)
-                {
-                    <span class="hint">Downloading the update…</span>
-                }
-                else
-                {
-                    <button class="primary" disabled="@Updates.Restarting" @onclick="Updates.RestartToUpdateAsync">@(Updates.Restarting ? "Restarting…" : "Update now")</button>
-                }
-            </div>
-        }
         @Body
     </main>
 </div>
 
 @code {
     private const string CommunityUrl = "https://fluxer.gg/8OkAz5OZ";
+    private const string TooOld = "This launcher is too old for the current servers and must update before you can play.";
 
     [Inject] private Notifications Notifications { get; set; } = null!;
 

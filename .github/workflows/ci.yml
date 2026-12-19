@@ -9,6 +9,8 @@ on:
 permissions:
   contents: read
 
+# Inspect and test start once build passes, so a build failure shows on its own instead of three times. They run on the
+# build job's output (bin/obj) instead of building again, and take the NuGet packages it resolves against from the cache.
 jobs:
   build:
     runs-on: ubuntu-latest
@@ -17,10 +19,84 @@ jobs:
       - uses: actions/setup-dotnet@0f4a354dd5547a28c70b7853dbd95d5b67886e73 # v6.1.0
         with:
           global-json-file: global.json
+      - &nuget-cache
+        uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: ~/.nuget/packages
+          key: nuget-${{ runner.os }}-${{ hashFiles('global.json', 'Directory.Packages.props', '**/*.csproj', '.config/dotnet-tools.json') }}
+          restore-keys: nuget-${{ runner.os }}-
+      # Warnings are errors and the code style rules run in the build, so only whitespace is left to the format check.
       - name: Build
         run: dotnet build ARES-Launcher.slnx -c Release
+      # Artifacts drop file permissions and the test hosts are executables, so the output travels as a tar.
+      - name: Pack the build output
+        run: |
+          find . -path ./.git -prune -o \( -path '*/bin/Release' -o -name obj \) -type d -prune -print0 \
+            | tar --null -cf build-output.tar -T -
+      - name: Keep the build output
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: build-output
+          path: build-output.tar
+          retention-days: 1
       - name: Check formatting
-        run: dotnet format ARES-Launcher.slnx --verify-no-changes
+        run: dotnet format whitespace ARES-Launcher.slnx --verify-no-changes
+
+  inspect:
+    needs: build
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: actions/setup-dotnet@0f4a354dd5547a28c70b7853dbd95d5b67886e73 # v6.1.0
+        with:
+          global-json-file: global.json
+      - *nuget-cache
+      - &take-build-output
+        name: Take the build output
+        uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: build-output
+      - &unpack-build-output
+        name: Unpack the build output
+        run: tar -xf build-output.tar && rm build-output.tar
+      # ReSharper's caches from the latest push with the same inspection settings; only pushes save them.
+      - name: Restore the inspection cache
+        id: inspect-cache
+        uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: ${{ runner.temp }}/inspect-cache
+          key: inspect-${{ runner.os }}-${{ hashFiles('**/.editorconfig', '**/*.DotSettings', '**/Directory.Build.*', 'Directory.Packages.props', 'global.json', '.config/dotnet-tools.json') }}-${{ github.sha }}
+          restore-keys: inspect-${{ runner.os }}-${{ hashFiles('**/.editorconfig', '**/*.DotSettings', '**/Directory.Build.*', 'Directory.Packages.props', 'global.json', '.config/dotnet-tools.json') }}-
+      # Rider/ReSharper inspections, hints included, must find nothing. Each finding becomes an annotation on its line.
+      - name: Inspect code
+        run: |
+          dotnet tool restore
+          dotnet jb inspectcode ARES-Launcher.slnx --severity=HINT --no-build --format=Sarif --output=artifacts/inspections.sarif \
+            --caches-home="$RUNNER_TEMP/inspect-cache"
+          jq -r --arg root "file://$PWD/" '.runs[0].results[] | .locations[0].physicalLocation as $at
+            | "::error file=\($at.artifactLocation.uri | ltrimstr($root)),line=\($at.region.startLine)::\(.ruleId): \(.message.text)"' \
+            artifacts/inspections.sarif
+          findings=$(jq '.runs[0].results | length' artifacts/inspections.sarif)
+          echo "$findings findings"
+          test "$findings" -eq 0
+      - name: Save the inspection cache
+        if: ${{ !cancelled() && github.event_name == 'push' }}
+        uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: ${{ runner.temp }}/inspect-cache
+          key: ${{ steps.inspect-cache.outputs.cache-primary-key }}
+
+  test:
+    needs: build
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: actions/setup-dotnet@0f4a354dd5547a28c70b7853dbd95d5b67886e73 # v6.1.0
+        with:
+          global-json-file: global.json
+      - *nuget-cache
+      - *take-build-output
+      - *unpack-build-output
       - name: Test
         run: dotnet test --solution ARES-Launcher.slnx -c Release --no-build
 

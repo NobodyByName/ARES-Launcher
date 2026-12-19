@@ -45,8 +45,14 @@ matchmaking. Direct-start URLs, scripted travel, map previews and client listen 
 dotnet build ARES-Launcher.slnx
 dotnet format ARES-Launcher.slnx --verify-no-changes
 dotnet test --solution ARES-Launcher.slnx
+dotnet tool restore
+dotnet jb inspectcode ARES-Launcher.slnx --severity=HINT --no-build --format=Text --output=artifacts/inspections.txt
 dotnet run --project tools/Ares.Launcher.Verify -- --keys <archive keys file>   # needs the supported game build installed
 ```
+
+The inspections are ReSharper's, the ones Rider shows, and must report nothing, hints included
+(`artifacts/inspections.txt` lists no issue). CI runs the build, format check, tests and inspections on every push to
+`dev` and every pull request.
 
 CI also packages two versions of the current commit and lets the older one update itself to the newer one
 (`tools/Ares.Launcher.Release upgrade-test`) on Linux (tar.gz, AppImage) and Windows (zip).

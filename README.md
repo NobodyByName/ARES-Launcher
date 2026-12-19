@@ -79,8 +79,7 @@
 ### Download
 
 Get the latest build from [Releases](https://github.com/NobodyByName/ARES-Launcher/releases). Every build is a
-pre-release for now, and the Windows build is untested. What changed in each release is in
-[CHANGELOG.md](CHANGELOG.md).
+pre-release for now. What changed in each release is in [CHANGELOG.md](CHANGELOG.md).
 
 - Linux: `ARES-Launcher-x86_64.AppImage` (make it executable and run it), or the `linux-x64.tar.gz`
   (extract and run `ARES-Launcher`).

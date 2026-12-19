@@ -196,7 +196,7 @@ jobs:
             echo "## Download"
             echo
             echo "- **Linux:** \`ARES-Launcher-x86_64.AppImage\`; make it executable and run it. It needs WebKitGTK 4.1, and the launcher says how to install it when it is missing. The tar.gz is the same launcher as an archive."
-            echo "- **Windows:** the \`win-x64\` zip; extract it and run \`ARES-Launcher.exe\`. It needs the WebView2 Runtime. The Windows build is untested."
+            echo "- **Windows:** the \`win-x64\` zip; extract it and run \`ARES-Launcher.exe\`. It needs the WebView2 Runtime."
             echo
             echo "Launchers from 2026121901 on update themselves to this release. Checksums are in SHA256SUMS.txt."
           } > "$notes"

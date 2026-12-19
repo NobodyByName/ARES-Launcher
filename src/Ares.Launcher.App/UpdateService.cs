@@ -201,11 +201,8 @@ public sealed class UpdateService(LauncherPaths paths, Notifications notificatio
             return;
         }
 
+        // The top bar shows the ready update; no toast.
         Staged = await UpdateStager.StageAsync(feed, update, paths, cancellationToken);
         Changed?.Invoke();
-        if (!Required)
-        {
-            notifications.Show($"Launcher v{Staged.Version} is ready. It installs when you close the launcher.");
-        }
     }
 }

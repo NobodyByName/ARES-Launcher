@@ -10,11 +10,14 @@
             </div>
         </div>
         <Toasts />
+        @if (Updates is { Staged: { } staged, Required: false })
+        {
+            <div class="update-ready" role="status">
+                <span title="Launcher v@(staged.Version) installs when you close the launcher.">Launcher v@(staged.Version) installs when you close the launcher.</span>
+                <button class="quiet" @onclick="Updates.RestartToUpdate">Restart to update</button>
+            </div>
+        }
         <nav aria-label="Main navigation">
-            @if (Updates is { Staged: { } staged, Required: false })
-            {
-                <button class="quiet update-ready" title="Install launcher v@(staged.Version) now" @onclick="Updates.RestartToUpdate">Restart to update</button>
-            }
             <InPlayBadge />
             <NavLink href="" Match="NavLinkMatch.All">Servers</NavLink>
             <NavLink href="friends">Friends</NavLink>

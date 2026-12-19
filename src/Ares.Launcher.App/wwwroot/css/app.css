@@ -195,6 +195,9 @@ body[data-dragging], body[data-dragging] * { user-select: none; cursor: grabbing
 }
 
 /* Launcher updates */
-.app-header button.update-ready { margin-right: 8px; border-color: #6b5a2b; color: var(--accent); font-weight: 600; }
+.app-header .update-ready { grid-column: 2; justify-self: center; display: flex; align-items: center; gap: 8px; min-width: 0; max-width: 100%; padding: 3px 4px 3px 12px; border: 1px solid #6b5a2b; border-radius: 8px; font-size: 12px; }
+.app-header .update-ready span { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; color: var(--muted); }
+.app-header .update-ready button { flex: none; padding: 4px 8px; color: var(--accent); font-weight: 600; }
+@media (max-width: 760px) { .app-header .update-ready span { display: none; } }
 .notice.update-required { display: flex; align-items: center; gap: 12px; flex-wrap: wrap; }
 .notice.update-required span:first-child { flex: 1; }

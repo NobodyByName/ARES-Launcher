@@ -53,7 +53,8 @@ internal static class UpdateCommands
     /// </summary>
     public static bool HandOffBeforeStart(LauncherPaths paths, string[] arguments)
     {
-        if (InstallInfo.Detect() is not { } install)
+        // The installer starts the new version while it holds the lock, and waits for its window (--health-marker).
+        if (InstallInfo.Detect() is not { } install || arguments.Contains(UpdateOptions.HealthMarker))
         {
             return false;
         }

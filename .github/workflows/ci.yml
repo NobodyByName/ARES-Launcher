@@ -5,6 +5,7 @@ on:
     branches: [dev]
   pull_request:
   workflow_call:
+  workflow_dispatch:
 
 permissions:
   contents: read
@@ -102,7 +103,11 @@ jobs:
 
   # An installed older version updates itself to a newer one, as a player's launcher would: the tar.gz and the
   # AppImage here, the Windows zip in the next job. Both versions are built from this commit with made-up numbers.
+  # It builds six packages and needs a Windows runner, so it runs only where a release can follow: from the release workflow on main, or by
+  # hand (Run workflow) on any branch. A called workflow sees its caller's ref, which is main for a release.
   upgrade-linux:
+    if: ${{ github.ref == 'refs/heads/main' || github.event_name == 'workflow_dispatch' }}
+    needs: [inspect, test]
     runs-on: ubuntu-latest
     env:
       OLD: "2000010101"

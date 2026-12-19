@@ -54,8 +54,9 @@ The inspections are ReSharper's, the ones Rider shows, and must report nothing, 
 (`artifacts/inspections.txt` lists no issue). CI runs the build, format check, tests and inspections on every push to
 `dev` and every pull request.
 
-CI also packages two versions of the current commit and lets the older one update itself to the newer one
-(`tools/Ares.Launcher.Release upgrade-test`) on Linux (tar.gz, AppImage) and Windows (zip).
+Before each release, and when started by hand (**Run workflow**), CI also packages two versions of the current commit
+and lets the older one update itself to the newer one (`tools/Ares.Launcher.Release upgrade-test`) on Linux (tar.gz,
+AppImage) and Windows (zip).
 
 ## Updates and saved data
 

@@ -4,6 +4,9 @@ name: Release
 # (YYYYMMDDNN), and it lives only in the tag: the source always builds as "dev".
 # Installed launchers update themselves from update.json. A commit with the trailer "Update-Required: yes" makes this
 # release the minimum version: older launchers must update before they can play. Otherwise the previous minimum stays.
+# The release notes are the "Unreleased" section of CHANGELOG.md; a push without any fails before packaging.
+# Linux packages are built on Linux and the Windows zip on Windows. Each is built from two checkouts in different
+# folders, and both builds must give identical packages.
 
 on:
   push:
@@ -23,29 +26,21 @@ jobs:
   ci:
     uses: ./.github/workflows/ci.yml
 
-  release:
+  version:
     needs: ci
     runs-on: ubuntu-latest
-    permissions:
-      contents: write
-      id-token: write
-      attestations: write
+    outputs:
+      skip: ${{ steps.version.outputs.skip }}
+      version: ${{ steps.version.outputs.version }}
+      minimum: ${{ steps.version.outputs.minimum }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
-          path: a
           fetch-depth: 0
-      # A second checkout in another folder: both must give the same packages.
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-        with:
-          path: b
-      - uses: actions/setup-dotnet@0f4a354dd5547a28c70b7853dbd95d5b67886e73 # v6.1.0
-        with:
-          global-json-file: a/global.json
-
+      - name: Check the release notes
+        run: tools/release-notes.sh CHANGELOG.md
       - name: Choose the version
         id: version
-        working-directory: a
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
@@ -76,79 +71,135 @@ jobs:
           fi
           echo "Version $version (previous: ${previous:-none}, minimum: ${minimum:-none})"
           echo "version=$version" >> "$GITHUB_OUTPUT"
-          echo "previous=$previous" >> "$GITHUB_OUTPUT"
           echo "minimum=$minimum" >> "$GITHUB_OUTPUT"
 
+  package-linux:
+    needs: version
+    if: needs.version.outputs.skip != 'true'
+    runs-on: ubuntu-latest
+    steps:
+      - &checkout-a
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          path: a
+          fetch-depth: 0
+      # A second checkout in another folder: both must give the same packages.
+      - &checkout-b
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          path: b
+      - &setup-dotnet
+        uses: actions/setup-dotnet@0f4a354dd5547a28c70b7853dbd95d5b67886e73 # v6.1.0
+        with:
+          global-json-file: a/global.json
       - name: Get the AppImage tools
-        if: steps.version.outputs.skip != 'true'
         run: a/tools/appimage-tools.sh "$RUNNER_TEMP/appimage" >> "$GITHUB_ENV"
-
       - name: Package
-        if: steps.version.outputs.skip != 'true'
         env:
-          VERSION: ${{ steps.version.outputs.version }}
+          VERSION: ${{ needs.version.outputs.version }}
         run: |
           export SOURCE_DATE_EPOCH=$(git -C a log -1 --format=%ct)
-          for rid in linux-x64 win-x64; do
-            a/tools/package.sh "$VERSION" "$rid" out-a
-            b/tools/package.sh "$VERSION" "$rid" out-b
-          done
-
-      - name: Write update.json
-        if: steps.version.outputs.skip != 'true'
-        env:
-          VERSION: ${{ steps.version.outputs.version }}
-          MINIMUM: ${{ steps.version.outputs.minimum }}
-        run: dotnet out-a/release-tool/Ares.Launcher.Release.dll update-json out-a "$VERSION" $MINIMUM
-
+          a/tools/package.sh "$VERSION" linux-x64 out-a
+          b/tools/package.sh "$VERSION" linux-x64 out-b
+      # Identical output from two folders means no build-machine path reached the binaries.
       - name: Check the packages
-        if: steps.version.outputs.skip != 'true'
         run: |
-          # Identical output from two folders means no build-machine path reached the binaries.
           diff -r out-a/stage out-b/stage
-          (cd out-a && sha256sum *.AppImage *.tar.gz *.zip) > a.sums
-          (cd out-b && sha256sum *.AppImage *.tar.gz *.zip) > b.sums
-          diff a.sums b.sums
-          if grep -r -a -l -E '/home/|C:\\Users\\' out-a/stage; then
+          diff <(cd out-a && sha256sum *.AppImage *.tar.gz) <(cd out-b && sha256sum *.AppImage *.tar.gz)
+          if grep -r -a -l -E '/home/|/runner/' out-a/stage; then
             echo "Build-machine paths found in the files above." >&2
             exit 1
           fi
-          cd out-a
-          sha256sum *.AppImage *.tar.gz *.zip update.json > SHA256SUMS.txt
-          cat SHA256SUMS.txt
-
-      - uses: actions/attest-build-provenance@4d101475d8b20a2381f78447822ac1eab6504dd8 # v4.2.2
-        if: steps.version.outputs.skip != 'true'
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
-          subject-path: |
+          name: packages-linux
+          path: |
             out-a/*.AppImage
             out-a/*.tar.gz
-            out-a/*.zip
-            out-a/update.json
+          retention-days: 1
 
+  package-windows:
+    needs: version
+    if: needs.version.outputs.skip != 'true'
+    runs-on: windows-latest
+    defaults:
+      run:
+        shell: bash
+    steps:
+      - *checkout-a
+      - *checkout-b
+      - *setup-dotnet
+      - name: Package
+        env:
+          VERSION: ${{ needs.version.outputs.version }}
+        run: |
+          export SOURCE_DATE_EPOCH=$(git -C a log -1 --format=%ct)
+          a/tools/package.sh "$VERSION" win-x64 out-a
+          b/tools/package.sh "$VERSION" win-x64 out-b
+      - name: Check the packages
+        run: |
+          diff -r out-a/stage out-b/stage
+          diff <(cd out-a && sha256sum *.zip) <(cd out-b && sha256sum *.zip)
+          if grep -r -a -l -E 'C:\\Users\\|D:\\a\\|/d/a/' out-a/stage; then
+            echo "Build-machine paths found in the files above." >&2
+            exit 1
+          fi
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: packages-windows
+          path: out-a/*.zip
+          retention-days: 1
+
+  publish:
+    needs: [version, package-linux, package-windows]
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+      id-token: write
+      attestations: write
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: actions/setup-dotnet@0f4a354dd5547a28c70b7853dbd95d5b67886e73 # v6.1.0
+        with:
+          global-json-file: global.json
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          pattern: packages-*
+          merge-multiple: true
+          path: out
+      - name: Write update.json and the checksums
+        env:
+          VERSION: ${{ needs.version.outputs.version }}
+          MINIMUM: ${{ needs.version.outputs.minimum }}
+        run: |
+          dotnet build tools/Ares.Launcher.Release -c Release -o "$RUNNER_TEMP/release-tool" -v q -nologo
+          dotnet "$RUNNER_TEMP/release-tool/Ares.Launcher.Release.dll" update-json out "$VERSION" $MINIMUM
+          cd out
+          sha256sum *.AppImage *.tar.gz *.zip update.json > SHA256SUMS.txt
+          cat SHA256SUMS.txt
+      - uses: actions/attest-build-provenance@4d101475d8b20a2381f78447822ac1eab6504dd8 # v4.2.2
+        with:
+          subject-path: |
+            out/*.AppImage
+            out/*.tar.gz
+            out/*.zip
+            out/update.json
       - name: Publish the pre-release
-        if: steps.version.outputs.skip != 'true'
-        working-directory: a
         env:
           GH_TOKEN: ${{ github.token }}
-          VERSION: ${{ steps.version.outputs.version }}
-          PREVIOUS: ${{ steps.version.outputs.previous }}
+          VERSION: ${{ needs.version.outputs.version }}
         run: |
           notes=$RUNNER_TEMP/notes.md
           {
-            if [ -n "$PREVIOUS" ]; then
-              echo "Changes since $PREVIOUS:"
-              echo
-              git log --no-merges --format='- %s' "$PREVIOUS..HEAD"
-            else
-              echo "First pre-release."
-            fi
+            tools/release-notes.sh CHANGELOG.md
             echo
-            echo "Linux: the AppImage or the tar.gz; both need WebKitGTK 4.1 (the launcher says how to install it when it is missing)."
-            echo "Installed launchers update themselves to this release when they close."
-            echo "Windows: the zip; needs the WebView2 Runtime. The Windows build is untested."
-            echo "Checksums are in SHA256SUMS.txt."
+            echo "## Download"
+            echo
+            echo "- **Linux:** \`ARES-Launcher-x86_64.AppImage\`; make it executable and run it. It needs WebKitGTK 4.1, and the launcher says how to install it when it is missing. The tar.gz is the same launcher as an archive."
+            echo "- **Windows:** the \`win-x64\` zip; extract it and run \`ARES-Launcher.exe\`. It needs the WebView2 Runtime. The Windows build is untested."
+            echo
+            echo "Launchers from 2026121901 on update themselves to this release. Checksums are in SHA256SUMS.txt."
           } > "$notes"
           gh release create "$VERSION" --target "$GITHUB_SHA" --prerelease \
             --title "ARES-Launcher $VERSION" --notes-file "$notes" \
-            ../out-a/*.AppImage ../out-a/*.tar.gz ../out-a/*.zip ../out-a/update.json ../out-a/SHA256SUMS.txt
+            out/*.AppImage out/*.tar.gz out/*.zip out/update.json out/SHA256SUMS.txt

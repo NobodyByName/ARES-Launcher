@@ -33,7 +33,9 @@ ARES works with the unmodified game. Contributions that break these rules are no
 1. For larger changes, open an issue first to agree on the approach.
 2. Fork the repository and work on a branch with focused commits.
 3. Run the checks below; all of them must pass.
-4. Open a pull request against `dev` that says what changed and how you tested it. For tests with the game, give
+4. If players will notice the change, add a line for it under `## Unreleased` in [CHANGELOG.md](CHANGELOG.md)
+   (`### Added`, `### Changed` or `### Fixed`), written for players rather than developers.
+5. Open a pull request against `dev` that says what changed and how you tested it. For tests with the game, give
    the game build, the platform and the flow you followed.
 
 Tests with the game start from a fresh launch at the normal main menu and use normal Dam
@@ -56,7 +58,15 @@ The inspections are ReSharper's, the ones Rider shows, and must report nothing, 
 
 Before each release, and when started by hand (**Run workflow**), CI also packages two versions of the current commit
 and lets the older one update itself to the newer one (`tools/Ares.Launcher.Release upgrade-test`) on Linux (tar.gz,
-AppImage) and Windows (zip).
+AppImage) and on Windows (zip), each packaged on its own system.
+
+## Releases
+
+Every push to `main` is a pre-release. Its notes are the `## Unreleased` section of [CHANGELOG.md](CHANGELOG.md)
+(`tools/release-notes.sh` prints them), and a push with an empty section fails before anything is packaged. After a
+release, rename that section to the released version on `dev` and start a new empty `## Unreleased`. Linux packages
+are built on Linux and the Windows zip on Windows (`tools/package.sh` in Git Bash), each twice from two checkouts that
+must give identical packages.
 
 ## Updates and saved data
 

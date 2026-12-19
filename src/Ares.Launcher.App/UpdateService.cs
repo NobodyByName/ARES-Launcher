@@ -120,7 +120,10 @@ public sealed class UpdateService(LauncherPaths paths, Notifications notificatio
         catch (Exception e) when (e is IOException or UnauthorizedAccessException)
         {
             // The installer then waits out its timeout and keeps this version.
+            return;
         }
+
+        _ = ShowResultOnceWrittenAsync(_stop.Token);
     }
 
     public void Dispose()
@@ -128,6 +131,24 @@ public sealed class UpdateService(LauncherPaths paths, Notifications notificatio
         _stop.Cancel();
         _stop.Dispose();
         _http.Dispose();
+    }
+
+    // The installer writes how it went only once it has seen this window, after Start() looked for the result.
+    private async Task ShowResultOnceWrittenAsync(CancellationToken cancellationToken)
+    {
+        try
+        {
+            for (int i = 0; i < 40 && !File.Exists(UpdateResult.FileOf(paths)); i++)
+            {
+                await Task.Delay(250, cancellationToken);
+            }
+        }
+        catch (OperationCanceledException)
+        {
+            return;
+        }
+
+        ShowLastResult();
     }
 
     private void ShowLastResult()

@@ -3,6 +3,8 @@
 #   linux-x64: ARES-Launcher-<version>-linux-x64.tar.gz and ARES-Launcher-x86_64.AppImage
 #   win-x64:   ARES-Launcher-<version>-win-x64.zip
 # Every package holds an install-manifest.json listing its files, which updates rely on.
+# Releases build linux-x64 on Linux and win-x64 on Windows, in Git Bash; the script needs bash, GNU coreutils, sed, find
+# and tar, and the zip itself comes from the release tool.
 # The AppImage needs APPIMAGETOOL (appimagetool) and APPIMAGE_RUNTIME (the type2 runtime file); tools/appimage-tools.sh
 # downloads both.
 # Usage: tools/package.sh <version> <runtime> <output dir>
@@ -42,7 +44,7 @@ find "$app" -exec touch -h -d "@$stamp" {} +
 
 case $rid in
     win-*)
-        (cd "$stage" && find "$name" -print | LC_ALL=C sort | zip -X -q -@ "$out/$name-$version-$rid.zip")
+        release_tool zip "$stage" "$name" "$out/$name-$version-$rid.zip" "$stamp"
         ;;
     linux-x64)
         tar --sort=name --mtime="@$stamp" --owner=0 --group=0 --numeric-owner -C "$stage" -cf - "$name" \

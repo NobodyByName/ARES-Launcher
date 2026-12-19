@@ -102,14 +102,15 @@ jobs:
         run: dotnet test --solution ARES-Launcher.slnx -c Release --no-build
 
   # An installed older version updates itself to a newer one, as a player's launcher would: the tar.gz and the
-  # AppImage here, the Windows zip in the next job. Both versions are built from this commit with made-up numbers.
-  # It builds six packages and needs a Windows runner, so it runs only where a release can follow: from the release workflow on main, or by
-  # hand (Run workflow) on any branch. A called workflow sees its caller's ref, which is main for a release.
+  # AppImage on Linux, the zip on Windows, each packaged on its own system as the release does. Both versions are built
+  # from this commit with made-up numbers. It needs a Windows runner and packages four times, so it runs only where a
+  # release can follow: from the release workflow on main, or by hand (Run workflow) on any branch. A called workflow
+  # sees its caller's ref, which is main for a release.
   upgrade-linux:
     if: ${{ github.ref == 'refs/heads/main' || github.event_name == 'workflow_dispatch' }}
     needs: [inspect, test]
     runs-on: ubuntu-latest
-    env:
+    env: &upgrade-versions
       OLD: "2000010101"
       NEW: "2000010102"
     steps:
@@ -126,10 +127,9 @@ jobs:
         run: |
           for version in "$OLD" "$NEW"; do
             tools/package.sh "$version" linux-x64 "out/$version"
-            tools/package.sh "$version" win-x64 "out/$version"
           done
           mkdir -p "feed/$NEW"
-          cp out/$NEW/*.tar.gz out/$NEW/*.AppImage out/$NEW/*.zip "feed/$NEW/"
+          cp out/$NEW/*.tar.gz out/$NEW/*.AppImage "feed/$NEW/"
           dotnet "out/$NEW/release-tool/Ares.Launcher.Release.dll" update-json "feed/$NEW" "$NEW"
       - name: Update the tar.gz install
         run: |
@@ -139,31 +139,29 @@ jobs:
         run: |
           dotnet "out/$NEW/release-tool/Ares.Launcher.Release.dll" upgrade-test --old "out/$OLD/ARES-Launcher-x86_64.AppImage" \
             --feed feed --expect "$NEW" --work "$RUNNER_TEMP/upgrade-appimage"
-      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
-        with:
-          name: windows-upgrade
-          path: |
-            out/${{ env.OLD }}/*.zip
-            feed/
-          retention-days: 1
 
   upgrade-windows:
-    needs: upgrade-linux
+    if: ${{ github.ref == 'refs/heads/main' || github.event_name == 'workflow_dispatch' }}
+    needs: [inspect, test]
     runs-on: windows-latest
-    env:
-      OLD: "2000010101"
-      NEW: "2000010102"
+    env: *upgrade-versions
+    defaults:
+      run:
+        shell: bash
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
       - uses: actions/setup-dotnet@0f4a354dd5547a28c70b7853dbd95d5b67886e73 # v6.1.0
         with:
           global-json-file: global.json
-      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
-        with:
-          name: windows-upgrade
-          path: upgrade
-      - name: Update the zip install
-        shell: bash
+      - name: Package both versions
         run: |
-          dotnet run --project tools/Ares.Launcher.Release -c Release -- upgrade-test \
-            --old "upgrade/out/$OLD/ARES-Launcher-$OLD-win-x64.zip" --feed upgrade/feed --expect "$NEW" --work "$RUNNER_TEMP/upgrade-zip"
+          for version in "$OLD" "$NEW"; do
+            tools/package.sh "$version" win-x64 "out/$version"
+          done
+          mkdir -p "feed/$NEW"
+          cp out/$NEW/*.zip "feed/$NEW/"
+          dotnet "out/$NEW/release-tool/Ares.Launcher.Release.dll" update-json "feed/$NEW" "$NEW"
+      - name: Update the zip install
+        run: |
+          dotnet "out/$NEW/release-tool/Ares.Launcher.Release.dll" upgrade-test --old "out/$OLD/ARES-Launcher-$OLD-win-x64.zip" \
+            --feed feed --expect "$NEW" --work "$RUNNER_TEMP/upgrade-zip"

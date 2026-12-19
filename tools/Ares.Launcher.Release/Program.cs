@@ -6,7 +6,8 @@ namespace Ares.Launcher.Release;
 /// Release helpers for the packaging script and the release workflow:
 /// <c>install-manifest &lt;folder&gt; &lt;version&gt; &lt;package key&gt;</c> writes a package's install manifest,
 /// <c>update-json &lt;folder&gt; &lt;version&gt; [&lt;minimum version&gt;]</c> writes <c>update.json</c> for the packages in a folder,
-/// and <c>upgrade-test</c> (see <see cref="UpgradeTest"/>) updates an installed package from a release folder.
+/// <c>zip</c> (see <see cref="ReleaseZip"/>) makes a reproducible zip, and <c>upgrade-test</c> (see <see cref="UpgradeTest"/>)
+/// updates an installed package from a release folder.
 /// </summary>
 internal static class Program
 {
@@ -19,6 +20,7 @@ internal static class Program
                 ["install-manifest", { } folder, { } version, { } package] => WriteInstallManifest(folder, version, package),
                 ["update-json", { } folder, { } version] => WriteUpdateJson(folder, version, null),
                 ["update-json", { } folder, { } version, { } minimum] => WriteUpdateJson(folder, version, minimum),
+                ["zip", { } folder, { } name, { } output, { } unixTime] => ReleaseZip.Run(folder, name, output, unixTime),
                 ["upgrade-test", .. { } rest] => UpgradeTest.Run(rest),
                 _ => Usage(),
             };
@@ -89,6 +91,7 @@ internal static class Program
         Console.Error.WriteLine("""
             usage: install-manifest <folder> <version> <package key>
                    update-json <folder> <version> [<minimum version>]
+                   zip <folder> <name> <output> <unix time>
                    upgrade-test --old <package> --feed <release folder> --expect <version> --work <folder>
             """);
         return 2;

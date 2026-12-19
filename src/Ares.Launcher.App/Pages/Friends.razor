@@ -1,0 +1,336 @@
+@page "/friends"
+@inject ProfileStore Store
+@inject ServerStatusBoard Statuses
+@inject FriendsBoard Board
+@inject Notifications Notifications
+@implements IDisposable
+
+<div class="friends-page">
+    @if (_profiles.Count == 0)
+    {
+        <div class="empty">
+            <strong>No servers yet.</strong>
+            <span>Add a server on the <a href="">Servers</a> tab to see your friends there.</span>
+        </div>
+    }
+    else if (!_profiles.Any(Reachable))
+    {
+        <div class="empty">
+            <strong>None of your servers is online.</strong>
+            <span>Your friends show here once a server answers.</span>
+        </div>
+    }
+    @foreach (ServerProfile p in _profiles.Where(Reachable))
+    {
+        ServerStatus st = Statuses.Of(p);
+        FriendsView view = Board.Of(p);
+        string title = Title(p, st);
+        bool open = !_collapsed.Contains(p.Id);
+        <section class="card friends-server" @key="p.Id" aria-label="@title">
+            <button class="friends-header" aria-expanded="@open" @onclick="() => Toggle(p)">
+                <span class="dot @st.State.ToString().ToLowerInvariant()" title="@StateLabel(st)"></span>
+                <span class="name">@title</span>
+                <span class="friends-summary">@Summary(p, view)</span>
+                <span class="chevron" aria-hidden="true">@(open ? "▾" : "▸")</span>
+            </button>
+            @if (open)
+            {
+                <div class="friends-body">
+                    @switch (view.State)
+                    {
+                        case FriendsState.Loading:
+                            <p class="hint">Loading…</p>
+                            break;
+                        case FriendsState.Unsupported:
+                            <p class="hint">This server doesn't support friends in the launcher yet.</p>
+                            break;
+                        case FriendsState.SignedOut:
+                            <div class="friends-signin">
+                                <span class="hint">@view.Message</span>
+                                <button class="primary" @onclick="() => OpenSignIn(p)">Sign in</button>
+                            </div>
+                            break;
+                        default:
+                            @if (view.State == FriendsState.Failed)
+                            {
+                                <div class="friends-signin">
+                                    <span class="offline-reason">@view.Message</span>
+                                    <button @onclick="() => Board.ReadAsync(p)">Retry</button>
+                                </div>
+                            }
+                            @if (view.List is { } list)
+                            {
+                                <div class="friends-toolbar">
+                                    <button class="primary" aria-label="Add a friend on @title" disabled="@(_busyId == p.Id)" @onclick="() => OpenAdd(p)">+ Add friend</button>
+                                </div>
+                                @if (list.Incoming.Count + list.Outgoing.Count > 0)
+                                {
+                                    <h3>Requests</h3>
+                                    <ul class="friends-list">
+                                        @foreach (Friend f in list.Incoming)
+                                        {
+                                            <li @key="@("in:" + f.Name)">
+                                                <span class="friend-name">@f.Name</span>
+                                                <span class="friend-note">wants to be friends</span>
+                                                <span class="friend-actions">
+                                                    <button class="primary" disabled="@(_busyId == p.Id)" @onclick="() => Accept(p, f.Name)">Accept</button>
+                                                    <button disabled="@(_busyId == p.Id)" @onclick="() => Decline(p, f.Name)">Decline</button>
+                                                </span>
+                                            </li>
+                                        }
+                                        @foreach (Friend f in list.Outgoing)
+                                        {
+                                            <li @key="@("out:" + f.Name)">
+                                                <span class="friend-name">@f.Name</span>
+                                                <span class="friend-note">request sent</span>
+                                                <span class="friend-actions">
+                                                    <button disabled="@(_busyId == p.Id)" @onclick="() => CancelRequest(p, f.Name)">Cancel</button>
+                                                </span>
+                                            </li>
+                                        }
+                                    </ul>
+                                }
+                                <h3>Friends <span class="count">@list.Friends.Count</span></h3>
+                                @if (list.Friends.Count == 0)
+                                {
+                                    <p class="hint">No friends here yet. Add someone by their account name.</p>
+                                }
+                                else
+                                {
+                                    <ul class="friends-list">
+                                        @foreach (Friend f in list.Friends)
+                                        {
+                                            bool confirming = _confirm == (p.Id, f.Name);
+                                            <li @key="@("friend:" + f.Name)">
+                                                <span class="dot @(f.Online ? "online" : "")"></span>
+                                                <span class="friend-name">@f.Name</span>
+                                                <span class="friend-note">@(f.Online ? "online" : "offline")</span>
+                                                <span class="friend-actions">
+                                                    @if (confirming)
+                                                    {
+                                                        <span class="confirm-text">Remove @f.Name?</span>
+                                                        <button class="danger" disabled="@(_busyId == p.Id)" @onclick="() => RemoveFriend(p, f.Name)">Remove</button>
+                                                        <button @onclick="() => _confirm = null">Keep</button>
+                                                    }
+                                                    else
+                                                    {
+                                                        <button class="quiet" disabled="@(_busyId == p.Id)" @onclick="() => _confirm = (p.Id, f.Name)">Remove</button>
+                                                    }
+                                                </span>
+                                            </li>
+                                        }
+                                    </ul>
+                                }
+                            }
+                            break;
+                    }
+                </div>
+            }
+        </section>
+    }
+</div>
+
+@if (_addProfile is { } ap)
+{
+    <div class="modal-backdrop" @onclick="CloseAdd">
+        <div class="card modal add-friend" role="dialog" aria-modal="true" @onclick:stopPropagation>
+            <h2>Add a friend on @Title(ap, Statuses.Of(ap))</h2>
+            <form class="form" @onsubmit="Add">
+                <div class="field">
+                    <label for="friend-name">Account name</label>
+                    <input id="friend-name" autocomplete="off" @bind="_addName" @bind:event="oninput" />
+                    <p class="hint">They get a friend request. If they already sent you one, you become friends at once.</p>
+                </div>
+                @if (_addError is not null)
+                {
+                    <div class="notice error" role="alert">@_addError</div>
+                }
+                <div class="row end">
+                    <button type="button" @onclick="CloseAdd" disabled="@_adding">Cancel</button>
+                    <button type="submit" class="primary" disabled="@(_adding || _addName.Trim().Length == 0)">@(_adding ? "Sending…" : "Send request")</button>
+                </div>
+            </form>
+        </div>
+    </div>
+}
+
+@if (_signInProfile is { } sp)
+{
+    <SignInDialog ServerTitle="@Title(sp, Statuses.Of(sp))" AccountName="@sp.AccountName" Error="@_signInError" Busy="_signingIn"
+                  OnSubmit="SignIn" OnCancel="() => _signInProfile = null" />
+}
+
+@code {
+    private List<ServerProfile> _profiles = [];
+    private readonly HashSet<string> _collapsed = [];
+    private ServerProfile? _addProfile;
+    private string _addName = "";
+    private string? _addError;
+    private bool _adding;
+    private string? _busyId;
+    private (string ProfileId, string Name)? _confirm;
+    private ServerProfile? _signInProfile;
+    private string? _signInError;
+    private bool _signingIn;
+    private IDisposable? _watch;
+
+    protected override void OnInitialized()
+    {
+        _profiles = Store.Load();
+        Board.Changed += OnChanged;
+        Statuses.Changed += OnChanged;
+        _watch = Board.Watch();
+    }
+
+    public void Dispose()
+    {
+        Board.Changed -= OnChanged;
+        Statuses.Changed -= OnChanged;
+        _watch?.Dispose();
+    }
+
+    private void OnChanged() => _ = InvokeAsync(() =>
+    {
+        _profiles = Store.Load();
+        StateHasChanged();
+    });
+
+    // Offline servers are left out; they come back as soon as their status check answers.
+    private bool Reachable(ServerProfile p) => Statuses.Of(p).State != ServerState.Offline;
+
+    private static string? Summary(ServerProfile p, FriendsView view) => view switch
+    {
+        { State: FriendsState.Ready or FriendsState.Failed, List: { } list } => string.Join(" · ", new[]
+        {
+            p.AccountName is { } account ? $"as {account}" : null,
+            $"{list.Friends.Count(f => f.Online)} of {list.Friends.Count} online",
+            list.Incoming.Count > 0 ? $"{list.Incoming.Count} request{(list.Incoming.Count == 1 ? "" : "s")}" : null,
+        }.OfType<string>()),
+        { State: FriendsState.SignedOut } => "not signed in",
+        _ => null,
+    };
+
+    private void Toggle(ServerProfile p)
+    {
+        if (!_collapsed.Remove(p.Id))
+        {
+            _collapsed.Add(p.Id);
+        }
+    }
+
+    private void OpenSignIn(ServerProfile p)
+    {
+        _signInError = null;
+        _signInProfile = p;
+    }
+
+    private async Task SignIn(SignInDetails details)
+    {
+        if (_signInProfile is not { } p)
+        {
+            return;
+        }
+
+        _signingIn = true;
+        _signInError = null;
+        try
+        {
+            await Board.SignInAsync(p, details);
+            _signInProfile = null;
+        }
+        catch (InvalidOperationException e)
+        {
+            _signInError = e.Message;
+        }
+        finally
+        {
+            _signingIn = false;
+            _profiles = Store.Load();
+        }
+    }
+
+    private void OpenAdd(ServerProfile p)
+    {
+        _addName = "";
+        _addError = null;
+        _addProfile = p;
+    }
+
+    private void CloseAdd()
+    {
+        if (!_adding)
+        {
+            _addProfile = null;
+        }
+    }
+
+    // Errors stay in the dialog so the name can be corrected; success closes it and shows a toast.
+    private async Task Add()
+    {
+        string name = _addName.Trim();
+        if (_addProfile is not { } p || name.Length == 0)
+        {
+            return;
+        }
+
+        _adding = true;
+        _addError = null;
+        _busyId = p.Id;
+        try
+        {
+            FriendActionResult result = await Board.RequestAsync(p, name);
+            Notifications.Show(result switch
+            {
+                FriendActionResult.Accepted => $"You and {name} are now friends.",
+                FriendActionResult.AlreadyRequested => $"You already sent {name} a request.",
+                FriendActionResult.AlreadyFriends => $"You're already friends with {name}.",
+                _ => $"Friend request sent to {name}.",
+            }, ToastKind.Ok);
+            _addProfile = null;
+        }
+        catch (InvalidOperationException e)
+        {
+            _addError = e.Message;
+        }
+        finally
+        {
+            _adding = false;
+            _busyId = null;
+        }
+    }
+
+    private Task Accept(ServerProfile p, string name) => RunAsync(p, () => Board.RequestAsync(p, name), _ => $"You and {name} are now friends.");
+
+    private Task Decline(ServerProfile p, string name) => Remove(p, name, $"Declined {name}'s request.");
+
+    private Task CancelRequest(ServerProfile p, string name) => Remove(p, name, $"Cancelled your request to {name}.");
+
+    private Task RemoveFriend(ServerProfile p, string name) => Remove(p, name, $"Removed {name} from your friends.");
+
+    private async Task Remove(ServerProfile p, string name, string done)
+    {
+        _confirm = null;
+        await RunAsync(p, () => Board.RemoveAsync(p, name), _ => done);
+    }
+
+    // Runs one action at a time per server and shows its outcome; returns the success message, or null on failure.
+    private async Task<string?> RunAsync(ServerProfile p, Func<Task<FriendActionResult>> action, Func<FriendActionResult, string> message)
+    {
+        _busyId = p.Id;
+        try
+        {
+            string text = message(await action());
+            Notifications.Show(text, ToastKind.Ok);
+            return text;
+        }
+        catch (InvalidOperationException e)
+        {
+            Notifications.Show(e.Message, ToastKind.Error);
+            return null;
+        }
+        finally
+        {
+            _busyId = null;
+        }
+    }
+}

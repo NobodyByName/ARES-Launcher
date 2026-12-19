@@ -168,6 +168,32 @@ body[data-dragging], body[data-dragging] * { user-select: none; cursor: grabbing
     .server-side { flex-direction: row; align-items: center; }
 }
 
+/* Friends */
+.friends-page { display: flex; flex-direction: column; gap: 14px; }
+.friends-server { padding: 0; }
+.friends-header { display: flex; align-items: center; gap: 9px; width: 100%; padding: 14px 18px; background: transparent; border: none; border-radius: 12px; text-align: left; }
+.friends-header:hover { background: #23262c; }
+.friends-header .name { flex: 1; min-width: 0; }
+.friends-summary { color: var(--muted); font-size: 12px; white-space: nowrap; }
+.chevron { color: var(--muted); width: 1em; text-align: center; }
+.friends-body { display: flex; flex-direction: column; gap: 12px; padding: 4px 18px 18px; }
+.friends-body h3 { font-size: 13px; font-weight: 600; margin: 6px 0 0; }
+.friends-body .count { color: var(--muted); font-weight: 500; margin-left: 4px; }
+.friends-signin { display: flex; align-items: center; justify-content: space-between; gap: 12px; flex-wrap: wrap; }
+.friends-toolbar { display: flex; justify-content: flex-end; }
+.modal.add-friend { max-width: 440px; }
+.friends-list { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; }
+.friends-list li { display: flex; align-items: center; gap: 10px; min-height: 42px; padding: 4px 0; border-top: 1px solid var(--line); }
+.friends-list li:first-child { border-top: none; }
+.friend-name { font-weight: 600; overflow-wrap: anywhere; }
+.friend-note { color: var(--muted); font-size: 12px; flex: 1; }
+.friend-actions { display: flex; align-items: center; gap: 6px; flex: none; }
+.friend-actions button { padding: 5px 12px; font-size: 12px; }
+@media (max-width: 420px) {
+    .friends-summary { display: none; }
+    .friends-list li { flex-wrap: wrap; }
+}
+
 /* Launcher updates */
 .app-header button.update-ready { margin-right: 8px; border-color: #6b5a2b; color: var(--accent); font-weight: 600; }
 .notice.update-required { display: flex; align-items: center; gap: 12px; flex-wrap: wrap; }

@@ -8,6 +8,9 @@ namespace Ares.Launcher.Core.Servers;
 /// <summary>Public status document served by a private server at <see cref="ServerStatusClient.Path"/>.</summary>
 public sealed record ServerStatusDocument
 {
+    /// <summary>Feature name of the friends endpoints.</summary>
+    public const string FriendsFeature = "friends";
+
     [JsonPropertyName("protocol")] public int Protocol { get; init; }
     [JsonPropertyName("name")] public string? Name { get; init; }
     [JsonPropertyName("motd")] public string? Motd { get; init; }
@@ -15,6 +18,11 @@ public sealed record ServerStatusDocument
     [JsonPropertyName("raids")] public RaidCounts? Raids { get; init; }
     [JsonPropertyName("players_in_raids")] public int PlayersInRaids { get; init; }
     [JsonPropertyName("matchmaking")] public bool Matchmaking { get; init; }
+
+    /// <summary>The launcher features the server serves, such as <see cref="FriendsFeature"/>; missing on older servers.</summary>
+    [JsonPropertyName("features")] public IReadOnlyList<string>? Features { get; init; }
+
+    public bool Supports(string feature) => Features?.Contains(feature, StringComparer.Ordinal) == true;
 
     /// <summary>Concurrent raid sessions: a server hosts many independent raids, not one shared world.</summary>
     public sealed record RaidCounts

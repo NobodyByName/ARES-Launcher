@@ -1,0 +1,65 @@
+@* The sign-in form for one server, used by Play on the server list and by the Friends page. The password only lives
+   here while the dialog is open, and is cleared after each attempt. *@
+<div class="modal-backdrop" @onclick="Cancel">
+    <div class="card modal" role="dialog" aria-modal="true" @onclick:stopPropagation>
+        <h2>Sign in to @ServerTitle</h2>
+        <form class="form" @onsubmit="Submit">
+            <div class="form-grid">
+                <div class="field">
+                    <label for="account">Account</label>
+                    <input id="account" autocomplete="username" @bind="_account" />
+                </div>
+                <div class="field">
+                    <label for="password">Password</label>
+                    <input id="password" type="password" autocomplete="current-password" @bind="_password" />
+                </div>
+            </div>
+            <label class="remember">
+                <input type="checkbox" @bind="_remember" />
+                Remember me
+            </label>
+            @if (Error is not null)
+            {
+                <div class="notice error" role="alert">@Error</div>
+            }
+            <div class="row end">
+                <button type="button" @onclick="Cancel" disabled="@Busy">Cancel</button>
+                <button type="submit" class="primary" disabled="@Busy">@(Busy ? "Signing in…" : SubmitLabel)</button>
+            </div>
+        </form>
+    </div>
+</div>
+
+@code {
+    private string _account = "";
+    private string _password = "";
+    private bool _remember = true;
+
+    /// <summary>The server's display name.</summary>
+    [Parameter, EditorRequired] public string ServerTitle { get; set; } = "";
+
+    /// <summary>The account name the form starts with.</summary>
+    [Parameter] public string? AccountName { get; set; }
+
+    [Parameter] public string SubmitLabel { get; set; } = "Sign in";
+
+    /// <summary>Why the last sign-in failed, shown under the form.</summary>
+    [Parameter] public string? Error { get; set; }
+
+    /// <summary>True while the sign-in runs: the buttons are disabled and the dialog cannot be closed.</summary>
+    [Parameter] public bool Busy { get; set; }
+
+    [Parameter] public EventCallback<SignInDetails> OnSubmit { get; set; }
+
+    [Parameter] public EventCallback OnCancel { get; set; }
+
+    protected override void OnInitialized() => _account = AccountName ?? "";
+
+    private async Task Submit()
+    {
+        await OnSubmit.InvokeAsync(new SignInDetails(_account, _password, _remember));
+        _password = "";
+    }
+
+    private Task Cancel() => Busy ? Task.CompletedTask : OnCancel.InvokeAsync();
+}

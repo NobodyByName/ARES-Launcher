@@ -3,6 +3,7 @@ using Ares.Launcher.Core.Accounts;
 using Ares.Launcher.Core.Game;
 using Ares.Launcher.Core.Profiles;
 using Ares.Launcher.Core.Servers;
+using Ares.Launcher.Core.Social;
 using Ares.Launcher.Core.Updates;
 using Microsoft.Extensions.DependencyInjection;
 using Photino.Blazor;
@@ -46,6 +47,10 @@ internal static class Program
         builder.Services.AddSingleton<LaunchService>();
         builder.Services.AddSingleton<Notifications>();
         builder.Services.AddSingleton<ServerStatusBoard>();
+        builder.Services.AddSingleton(TimeProvider.System);
+        builder.Services.AddSingleton<FriendsClient>();
+        builder.Services.AddSingleton<FriendsAccess>();
+        builder.Services.AddSingleton<FriendsBoard>();
         builder.Services.AddSingleton<UpdateService>();
         builder.RootComponents.Add<App>("app");
 

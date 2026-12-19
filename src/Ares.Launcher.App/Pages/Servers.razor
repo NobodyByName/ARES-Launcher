@@ -4,6 +4,7 @@
 @inject GameSession Session
 @inject LauncherPaths Paths
 @inject ServerStatusBoard Statuses
+@inject FriendsAccess Friends
 @inject Notifications Notifications
 @inject UpdateService Updates
 @inject IJSRuntime Js
@@ -136,7 +137,12 @@
     </div>
 </div>
 
-@if (_dialog != DialogKind.None)
+@if (_dialog == DialogKind.SignIn && _dialogProfile is { } signInProfile)
+{
+    <SignInDialog ServerTitle="@Title(signInProfile, Statuses.Of(signInProfile))" AccountName="@signInProfile.AccountName" SubmitLabel="Sign in and play"
+                  Error="@_dialogError" Busy="_busy" OnSubmit="SignInAndPlay" OnCancel="CloseDialog" />
+}
+else if (_dialog != DialogKind.None)
 {
     <div class="modal-backdrop" @onclick="CloseDialog">
         <div class="card modal" role="dialog" aria-modal="true" @onclick:stopPropagation>
@@ -176,33 +182,6 @@
                         </div>
                     </form>
                     break;
-                case DialogKind.SignIn when _dialogProfile is { } p:
-                    <h2>Sign in to @Title(p, Statuses.Of(p))</h2>
-                    <form class="form" @onsubmit="SignInAndPlay">
-                        <div class="form-grid">
-                            <div class="field">
-                                <label for="account">Account</label>
-                                <input id="account" autocomplete="username" @bind="_formAccount" />
-                            </div>
-                            <div class="field">
-                                <label for="password">Password</label>
-                                <input id="password" type="password" autocomplete="current-password" @bind="_formPassword" />
-                            </div>
-                        </div>
-                        <label class="remember">
-                            <input type="checkbox" @bind="_formRemember" />
-                            Remember me
-                        </label>
-                        @if (_dialogError is not null)
-                        {
-                            <div class="notice error" role="alert">@_dialogError</div>
-                        }
-                        <div class="row end">
-                            <button type="button" @onclick="CloseDialog" disabled="@_busy">Cancel</button>
-                            <button type="submit" class="primary" disabled="@_busy">@(_busy ? "Signing in…" : "Sign in and play")</button>
-                        </div>
-                    </form>
-                    break;
                 case DialogKind.Remove when _dialogProfile is { } p:
                     <h2>Remove @Title(p, Statuses.Of(p))?</h2>
                     <p class="hint">Its saved sign-in and play time are deleted too. The server itself is not affected.</p>
@@ -233,9 +212,6 @@
     private string _formAddress = "";
     private string _formLocalName = "";
     private SettingsMode _formSettings = SettingsMode.Shared;
-    private string _formAccount = "";
-    private string _formPassword = "";
-    private bool _formRemember = true;
 
     private readonly Dictionary<string, SavedSignIn?> _saved = new();
 
@@ -297,10 +273,8 @@
         _dialog = kind;
         _dialogProfile = p;
         _dialogError = null;
-        _formAddress = _formLocalName = _formPassword = "";
+        _formAddress = _formLocalName = "";
         _formSettings = SettingsMode.Shared;
-        _formAccount = p?.AccountName ?? "";
-        _formRemember = true;
     }
 
     private void OpenEdit(ServerProfile p)
@@ -320,7 +294,6 @@
 
         _dialog = DialogKind.None;
         _dialogProfile = null;
-        _formPassword = "";
     }
 
     private void SaveServer()
@@ -346,6 +319,7 @@
     {
         string title = Title(p, Statuses.Of(p));
         Store.Remove(p.Id);
+        Friends.Forget(p);
         _saved.Remove(p.Id);
         _profiles = Store.Load();
         CloseDialog();
@@ -357,6 +331,7 @@
     {
         _menuId = null;
         Store.ForgetSignIn(p);
+        Friends.Forget(p);
         _saved.Remove(p.Id);
     }
 
@@ -390,11 +365,11 @@
         }
     }
 
-    private async Task SignInAndPlay()
+    private async Task SignInAndPlay(SignInDetails details)
     {
         if (_dialogProfile is { } p)
         {
-            await Launch(p, _formAccount, _formPassword, _formRemember);
+            await Launch(p, details.Account, details.Password, details.Remember);
         }
     }
 
@@ -409,6 +384,8 @@
         {
             await Launcher.PlayAsync(p, account, password, remember, _ =>
             {
+                // The account may have changed; the Friends page signs in again with the one just used.
+                Friends.Forget(p);
                 _saved.Remove(p.Id);
                 StateHasChanged();
             });
@@ -437,7 +414,6 @@
             _busy = false;
             _launchingId = null;
             _saved.Remove(p.Id);
-            _formPassword = "";
             _profiles = Store.Load();
         }
     }

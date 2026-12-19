@@ -31,6 +31,8 @@
   never stored, and "Remember me" makes the next Play instant.
 - **In play page:** session and total play time, live server status, and a guard against starting the
   game twice, even when it was started outside the launcher.
+- **Friends:** your friends on every reachable server, one section each, with who is online. Send, accept, decline
+  and cancel friend requests and remove friends without starting the game; a running game sees the change at once.
 - **Nothing modified:** the per-server config is built from your own install at launch. Game files,
   game memory and the official setup are never touched, and launching the game normally still
   connects to the official servers.
@@ -125,6 +127,12 @@ server's salt) in that server's folder as `sign-in.json`, readable only by your 
 not the password, but it signs in to that account on that server until the password changes.
 **Sign out** in the server's menu, removing the server, or unchecking "Remember me" (on the next Play)
 deletes it.
+
+The Friends tab signs in the same way but asks for no launch key. The server returns a launcher token
+instead, valid for one hour and kept in memory only, which the launcher sends to `GET /ares/v1/friends`,
+`POST /ares/v1/friends/request` and `POST /ares/v1/friends/remove`. With a saved sign-in it gets a new one
+on its own; signing in there with "Remember me" also saves the sign-in for Play. Servers list these
+endpoints as the `friends` feature in their status.
 
 </details>
 

@@ -22,7 +22,7 @@ public sealed class LaunchService(ProfileStore store, SignInClient signIn, GameS
         SignInResult account;
         try
         {
-            account = await signIn.SignInAsync(profile, accountName, password, saved, cancel);
+            account = await signIn.SignInAsync(profile, accountName, password, saved, SignInPurpose.Play, cancel);
         }
         catch (SignInRejectedException) when (password.Length == 0 && saved is not null)
         {
@@ -44,7 +44,7 @@ public sealed class LaunchService(ProfileStore store, SignInClient signIn, GameS
         LauncherSettings settings = LauncherSettings.Load(paths);
         session.EnsureNotRunning();
         ServerProfile current = store.Load().Single(q => q.Id == profile.Id);
-        Process process = await Task.Run(() => starter.StartAsync(current, settings, account.LaunchKey, cancel), cancel);
+        Process process = await Task.Run(() => starter.StartAsync(current, settings, account.LaunchKey!, cancel), cancel);
         session.Begin(current, account.Name, process);
     }
 }

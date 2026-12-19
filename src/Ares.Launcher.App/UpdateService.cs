@@ -66,27 +66,34 @@ public sealed class UpdateService(LauncherPaths paths, Notifications notificatio
         _ = CheckLoopAsync(_stop.Token);
     }
 
-    /// <summary>Installs the staged update now and starts the launcher again.</summary>
-    public void RestartToUpdate()
+    /// <summary>Whether "Restart to update" is starting the installer.</summary>
+    public bool Restarting { get; private set; }
+
+    /// <summary>Installs the staged update now and starts the launcher again; the window stays open if the installer fails.</summary>
+    public async Task RestartToUpdateAsync()
     {
-        if (Staged is not { } staged || _install is null)
+        if (Restarting || Staged is not { } staged || _install is null)
         {
             return;
         }
 
-        try
+        Restarting = true;
+        Changed?.Invoke();
+        string? problem = await InstallerStart.StartAsync(staged, _install, paths, restart: true, InstallerStart.Grace);
+        if (problem is null)
         {
-            UpdateHandOff.StartInstaller(staged, _install, paths, restart: true).Dispose();
             _handedOff = true;
             CloseWindow?.Invoke();
+            return;
         }
-        catch (Exception e) when (e is System.ComponentModel.Win32Exception or InvalidOperationException)
-        {
-            notifications.Show($"Could not start the update: {e.Message}", ToastKind.Error);
-        }
+
+        Staged = null;
+        Restarting = false;
+        Changed?.Invoke();
+        notifications.Show($"The launcher update to v{staged.Version} failed: {problem} This version was kept.", ToastKind.Error);
     }
 
-    /// <summary>After the window closed: installs the staged update, if any.</summary>
+    /// <summary>After the window closed: installs the staged update, if any; a failure shows at the next start.</summary>
     public void OnExit()
     {
         if (_handedOff || _install is null || !Enabled || StagedUpdate.Load(paths) is not { } staged)
@@ -94,13 +101,9 @@ public sealed class UpdateService(LauncherPaths paths, Notifications notificatio
             return;
         }
 
-        try
+        if (InstallerStart.StartAsync(staged, _install, paths, restart: false, InstallerStart.Grace).GetAwaiter().GetResult() is { } problem)
         {
-            UpdateHandOff.StartInstaller(staged, _install, paths, restart: false).Dispose();
-        }
-        catch (Exception e) when (e is System.ComponentModel.Win32Exception or InvalidOperationException)
-        {
-            // The update stays staged for the next exit.
+            new UpdateResult(staged.Version, Ok: false, problem).Save(paths);
         }
     }
 

@@ -14,7 +14,7 @@
         {
             <div class="update-ready" role="status">
                 <span title="Launcher v@(staged.Version) installs when you close the launcher.">Launcher v@(staged.Version) installs when you close the launcher.</span>
-                <button class="quiet" @onclick="Updates.RestartToUpdate">Restart to update</button>
+                <button class="quiet" disabled="@Updates.Restarting" @onclick="Updates.RestartToUpdateAsync">@(Updates.Restarting ? "Restarting…" : "Restart to update")</button>
             </div>
         }
         <nav aria-label="Main navigation">
@@ -38,7 +38,7 @@
                 }
                 else
                 {
-                    <button class="primary" @onclick="Updates.RestartToUpdate">Update now</button>
+                    <button class="primary" disabled="@Updates.Restarting" @onclick="Updates.RestartToUpdateAsync">@(Updates.Restarting ? "Restarting…" : "Update now")</button>
                 }
             </div>
         }

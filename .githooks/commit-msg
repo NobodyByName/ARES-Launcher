@@ -1,0 +1,4 @@
+#!/bin/sh
+# Refuses commit messages that do not follow the format in tools/check-commits.sh.
+# Turn it on once per clone: git config core.hooksPath .githooks
+exec tools/check-commits.sh --message "$1"

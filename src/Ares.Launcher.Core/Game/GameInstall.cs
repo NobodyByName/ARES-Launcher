@@ -1,6 +1,14 @@
 using System.Text.RegularExpressions;
+using System.Xml.Linq;
 
 namespace Ares.Launcher.Core.Game;
+
+/// <summary>Distribution platform of a detected ARC Raiders installation.</summary>
+public enum GamePlatform
+{
+    Steam,
+    WinGdk,
+}
 
 /// <summary>Finds the player's existing ARC Raiders installation and Steam/Proton (read-only).</summary>
 public static partial class GameInstall
@@ -10,13 +18,46 @@ public static partial class GameInstall
     public const string ExecutableRelative = "PioneerGame/Binaries/Win64/PioneerGame.exe";
     public const string ConfigPakRelative = "PioneerGame/Content/Paks/pakchunk0-WindowsClient.pak";
 
+    public const string WinGdkPackageName = "Embark.arc-raiders";
+    public const string WinGdkFolderName = "ARC Raiders";
+    public const string WinGdkExecutableRelative = "PioneerGame/Binaries/WinGDK/PioneerGame.exe";
+    public const string WinGdkConfigPakRelative = "PioneerGame/Content/Paks/pakchunk0-WinGDKClient.pak";
+    public const string WinGdkLaunchHelperRelative = "gamelaunchhelper.exe";
+    public const string WinGdkGameConfigRelative = "MicrosoftGame.config";
+    public const string WinGdkAppxManifestRelative = "appxmanifest.xml";
+
     /// <summary>Entry of the compiled config cache inside the config pak.</summary>
     public const string ConfigCacheEntry = "../../../PioneerGame/Config/BinaryConfig.ini";
 
-    public static bool IsValidGameDirectory(string? dir) =>
-        !string.IsNullOrWhiteSpace(dir)
-        && File.Exists(Path.Combine(dir, ExecutableRelative))
-        && File.Exists(Path.Combine(dir, ConfigPakRelative));
+    public static GamePlatform? DetectPlatform(string? dir)
+    {
+        if (string.IsNullOrWhiteSpace(dir))
+        {
+            return null;
+        }
+
+        if (File.Exists(Path.Combine(dir, ExecutableRelative))
+            && File.Exists(Path.Combine(dir, ConfigPakRelative)))
+        {
+            return GamePlatform.Steam;
+        }
+
+        if (File.Exists(Path.Combine(dir, WinGdkExecutableRelative))
+            && File.Exists(Path.Combine(dir, WinGdkConfigPakRelative)))
+        {
+            return GamePlatform.WinGdk;
+        }
+
+        return null;
+    }
+
+    public static bool IsValidGameDirectory(string? dir) => DetectPlatform(dir) is not null;
+
+    public static string GetConfigPakRelative(string gameDirectory) =>
+        DetectPlatform(gameDirectory) == GamePlatform.WinGdk ? WinGdkConfigPakRelative : ConfigPakRelative;
+
+    public static string GetExecutableRelative(string gameDirectory) =>
+        DetectPlatform(gameDirectory) == GamePlatform.WinGdk ? WinGdkExecutableRelative : ExecutableRelative;
 
     private static IEnumerable<string> SteamRoots()
     {
@@ -96,14 +137,84 @@ public static partial class GameInstall
         return new ResolvedGameInstall(gameDirectory, steamDirectory, compatData, proton);
     }
 
-    private static string? FindGameDirectory(string? steamRoot) =>
-        SteamLibraries(steamRoot)
+    private static string? FindGameDirectory(string? steamRoot)
+    {
+        string? steamGame = SteamLibraries(steamRoot)
             .Select(lib => Path.Combine(lib, "steamapps", "common", FolderName))
             .FirstOrDefault(IsValidGameDirectory);
+        if (steamGame is not null)
+        {
+            return steamGame;
+        }
 
-    /// <summary>Installed Steam build id (appmanifest_1808500.acf "buildid"), or null if unknown.</summary>
+        return OperatingSystem.IsWindows() ? FindWinGdkGameDirectory() : null;
+    }
+
+    private static string? FindWinGdkGameDirectory()
+    {
+        foreach (DriveInfo drive in DriveInfo.GetDrives())
+        {
+            if (drive is not { IsReady: true, DriveType: DriveType.Fixed })
+            {
+                continue;
+            }
+
+            string candidate = Path.Combine(drive.RootDirectory.FullName, "XboxGames", WinGdkFolderName, "Content");
+            if (DetectPlatform(candidate) == GamePlatform.WinGdk)
+            {
+                return candidate;
+            }
+        }
+
+        return FindWinGdkAppxInstallLocation();
+    }
+
+    private static string? FindWinGdkAppxInstallLocation()
+    {
+        if (!OperatingSystem.IsWindows())
+        {
+            return null;
+        }
+
+        try
+        {
+            using Microsoft.Win32.RegistryKey? packages = Microsoft.Win32.Registry.CurrentUser.OpenSubKey(
+                @"Software\Classes\Local Settings\Software\Microsoft\Windows\CurrentVersion\AppModel\Repository\Packages");
+            if (packages is null)
+            {
+                return null;
+            }
+
+            foreach (string subKeyName in packages.GetSubKeyNames())
+            {
+                if (!subKeyName.StartsWith(WinGdkPackageName + "_", StringComparison.OrdinalIgnoreCase))
+                {
+                    continue;
+                }
+
+                using Microsoft.Win32.RegistryKey? pkg = packages.OpenSubKey(subKeyName);
+                if (pkg?.GetValue("PackageRootFolder") is string root && DetectPlatform(root) == GamePlatform.WinGdk)
+                {
+                    return root;
+                }
+            }
+        }
+        catch (Exception e) when (e is IOException or UnauthorizedAccessException or System.Security.SecurityException)
+        {
+            return null;
+        }
+
+        return null;
+    }
+
+    /// <summary>Installed Steam build id (appmanifest_1808500.acf "buildid") or WinGDK package version, or null if unknown.</summary>
     public static string? ReadInstalledBuild(string gameDirectory)
     {
+        if (DetectPlatform(gameDirectory) == GamePlatform.WinGdk)
+        {
+            return ReadWinGdkVersion(gameDirectory);
+        }
+
         string? steamapps = Directory.GetParent(gameDirectory)?.Parent?.FullName;
         if (steamapps is null)
         {
@@ -118,6 +229,36 @@ public static partial class GameInstall
 
         Match match = BuildIdPattern().Match(File.ReadAllText(manifest));
         return match.Success ? match.Groups[1].Value : null;
+    }
+
+    private static string? ReadWinGdkVersion(string gameDirectory)
+    {
+        foreach (string relative in new[] { WinGdkGameConfigRelative, WinGdkAppxManifestRelative })
+        {
+            string path = Path.Combine(gameDirectory, relative);
+            if (!File.Exists(path))
+            {
+                continue;
+            }
+
+            try
+            {
+                XDocument doc = XDocument.Load(path);
+                string? version = doc.Root?.Elements()
+                    .FirstOrDefault(e => e.Name.LocalName == "Identity")
+                    ?.Attribute("Version")?.Value;
+                if (!string.IsNullOrWhiteSpace(version))
+                {
+                    return version;
+                }
+            }
+            catch (Exception e) when (e is IOException or UnauthorizedAccessException or System.Xml.XmlException)
+            {
+                // Try the next manifest file.
+            }
+        }
+
+        return null;
     }
 
     private static string? FindSteamRoot() => SteamRoots().FirstOrDefault(r => Directory.Exists(Path.Combine(r, "steamapps")));

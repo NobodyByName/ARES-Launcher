@@ -29,7 +29,7 @@ public sealed class GameStarter(ProfileStore store, ArchiveKeysClient archiveKey
         PakArchive pak;
         try
         {
-            pak = new PakArchive(Path.Combine(gameDirectory, GameInstall.ConfigPakRelative), keys);
+            pak = new PakArchive(Path.Combine(gameDirectory, GameInstall.GetConfigPakRelative(gameDirectory)), keys);
         }
         catch (Exception e) when (e is InvalidDataException or ArgumentOutOfRangeException)
         {
@@ -66,19 +66,29 @@ public sealed class GameStarter(ProfileStore store, ArchiveKeysClient archiveKey
         }
     }
 
-    /// <summary>Starts the game for <paramref name="profile"/>, signed in with <paramref name="launchKey"/> from <see cref="Accounts.SignInClient"/>.</summary>
-    public async Task<Process> StartAsync(ServerProfile profile, LauncherSettings settings, string launchKey, CancellationToken cancel = default)
+    /// <summary>Builds the launch command for a detected Steam or WinGDK installation.</summary>
+    public static ProcessStartInfo BuildStartInfo(string gameDir, GamePlatform platform, string config, ResolvedGameInstall install)
     {
-        if (profile.Settings != SettingsMode.Shared)
+        if (platform == GamePlatform.WinGdk)
         {
-            throw new NotSupportedException("Separate settings per profile are not implemented yet; use Shared.");
+            if (!OperatingSystem.IsWindows())
+            {
+                throw new PlatformNotSupportedException("WinGDK / Xbox App installs are only supported on Windows.");
+            }
+
+            string helper = Path.Combine(gameDir, GameInstall.WinGdkLaunchHelperRelative);
+            if (!File.Exists(helper))
+            {
+                throw new InvalidOperationException(
+                    $"WinGDK launch helper not found ({GameInstall.WinGdkLaunchHelperRelative}). Repair the game in the Xbox App.");
+            }
+
+            ProcessStartInfo gdkInfo = new(helper) { WorkingDirectory = gameDir, UseShellExecute = false };
+            gdkInfo.ArgumentList.Add("-textconfig");
+            gdkInfo.ArgumentList.Add($"-IniBootstrap={config}");
+            return gdkInfo;
         }
 
-        ResolvedGameInstall install = GameInstall.Resolve(settings);
-        string gameDir = install.GameDirectory
-            ?? throw new InvalidOperationException("ARC Raiders installation not found. Set the game folder in Settings.");
-        ArchiveKeys keys = await KeysForAsync(profile, settings, cancel);
-        string config = PrepareConfig(profile, gameDir, keys, launchKey);
         string exe = Path.Combine(gameDir, GameInstall.ExecutableRelative);
         ProcessStartInfo info;
         if (OperatingSystem.IsWindows())
@@ -111,6 +121,25 @@ public sealed class GameStarter(ProfileStore store, ArchiveKeysClient archiveKey
         info.Environment["SteamAppId"] = GameInstall.SteamAppId;
         info.Environment["SteamGameId"] = GameInstall.SteamAppId;
         info.UseShellExecute = false;
+        return info;
+    }
+
+    /// <summary>Starts the game for <paramref name="profile"/>, signed in with <paramref name="launchKey"/> from <see cref="Accounts.SignInClient"/>.</summary>
+    public async Task<Process> StartAsync(ServerProfile profile, LauncherSettings settings, string launchKey, CancellationToken cancel = default)
+    {
+        if (profile.Settings != SettingsMode.Shared)
+        {
+            throw new NotSupportedException("Separate settings per profile are not implemented yet; use Shared.");
+        }
+
+        ResolvedGameInstall install = GameInstall.Resolve(settings);
+        string gameDir = install.GameDirectory
+            ?? throw new InvalidOperationException("ARC Raiders installation not found. Set the game folder in Settings.");
+        GamePlatform platform = GameInstall.DetectPlatform(gameDir)
+            ?? throw new InvalidOperationException("ARC Raiders installation not found. Set the game folder in Settings.");
+        ArchiveKeys keys = await KeysForAsync(profile, settings, cancel);
+        string config = PrepareConfig(profile, gameDir, keys, launchKey);
+        ProcessStartInfo info = BuildStartInfo(gameDir, platform, config, install);
         Process process = Process.Start(info) ?? throw new InvalidOperationException("The game failed to start.");
         store.Update(profile with { LastPlayed = DateTimeOffset.UtcNow });
         return process;

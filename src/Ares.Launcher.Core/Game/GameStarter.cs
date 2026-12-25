@@ -76,14 +76,23 @@ public sealed class GameStarter(ProfileStore store, ArchiveKeysClient archiveKey
                 throw new PlatformNotSupportedException("WinGDK / Xbox App installs are only supported on Windows.");
             }
 
-            string helper = Path.Combine(gameDir, GameInstall.WinGdkLaunchHelperRelative);
-            if (!File.Exists(helper))
+            // Launch the WinGDK game binary directly instead of gamelaunchhelper.exe.
+            // gamelaunchhelper.exe delegates to gamelaunchhelper.dll, which relaunches via
+            // msgamelaunch:// and filters/drops CLI parameters (##hasBlockedParam## /
+            // "Blocked security-sensitive parameter"), causing the game to ignore
+            // -textconfig -IniBootstrap=<server.bin> and connect to live servers.
+            string gdkExe = Path.Combine(gameDir, GameInstall.WinGdkExecutableRelative);
+            if (!File.Exists(gdkExe))
             {
                 throw new InvalidOperationException(
-                    $"WinGDK launch helper not found ({GameInstall.WinGdkLaunchHelperRelative}). Repair the game in the Xbox App.");
+                    $"WinGDK game executable not found ({GameInstall.WinGdkExecutableRelative}). Repair the game in the Xbox App.");
             }
 
-            ProcessStartInfo gdkInfo = new(helper) { WorkingDirectory = gameDir, UseShellExecute = false };
+            ProcessStartInfo gdkInfo = new(gdkExe)
+            {
+                WorkingDirectory = Path.GetDirectoryName(gdkExe)!,
+                UseShellExecute = false,
+            };
             gdkInfo.ArgumentList.Add("-textconfig");
             gdkInfo.ArgumentList.Add($"-IniBootstrap={config}");
             return gdkInfo;

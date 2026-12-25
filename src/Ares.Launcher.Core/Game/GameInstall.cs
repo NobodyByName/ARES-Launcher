@@ -16,10 +16,10 @@ public static partial class GameInstall
     public const string SteamAppId = "1808500";
     private const string FolderName = "Arc Raiders";
     public const string ExecutableRelative = "PioneerGame/Binaries/Win64/PioneerGame.exe";
-    public const string ConfigPakRelative = "PioneerGame/Content/Paks/pakchunk0-WindowsClient.pak";
+    private const string ConfigPakRelative = "PioneerGame/Content/Paks/pakchunk0-WindowsClient.pak";
 
-    public const string WinGdkPackageName = "Embark.arc-raiders";
-    public const string WinGdkFolderName = "ARC Raiders";
+    private const string WinGdkPackageName = "Embark.arc-raiders";
+    private const string WinGdkFolderName = "ARC Raiders";
     public const string WinGdkExecutableRelative = "PioneerGame/Binaries/WinGDK/PioneerGame.exe";
     public const string WinGdkConfigPakRelative = "PioneerGame/Content/Paks/pakchunk0-WinGDKClient.pak";
     public const string WinGdkLaunchHelperRelative = "gamelaunchhelper.exe";
@@ -55,9 +55,6 @@ public static partial class GameInstall
 
     public static string GetConfigPakRelative(string gameDirectory) =>
         DetectPlatform(gameDirectory) == GamePlatform.WinGdk ? WinGdkConfigPakRelative : ConfigPakRelative;
-
-    public static string GetExecutableRelative(string gameDirectory) =>
-        DetectPlatform(gameDirectory) == GamePlatform.WinGdk ? WinGdkExecutableRelative : ExecutableRelative;
 
     private static IEnumerable<string> SteamRoots()
     {

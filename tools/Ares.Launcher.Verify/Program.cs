@@ -190,16 +190,22 @@ static void CheckWinGdk()
             """<?xml version="1.0" encoding="utf-8"?><Package xmlns="http://schemas.microsoft.com/appx/manifest/foundation/windows10"><Identity Name="Embark.arc-raiders" Version="5.6.7.8" /></Package>""");
         Check("WinGDK version falls back to appxmanifest.xml", GameInstall.ReadInstalledBuild(dir) == "5.6.7.8");
 
-        if (OperatingSystem.IsWindows())
+        if (!OperatingSystem.IsWindows())
         {
-            string cfg = Path.Combine(dir, "server.bin");
-            System.Diagnostics.ProcessStartInfo psi = GameStarter.BuildStartInfo(
-                dir, GamePlatform.WinGdk, cfg, new ResolvedGameInstall(dir, null, null, null));
-            Check("WinGDK launch uses gamelaunchhelper.exe",
-                psi.FileName == Path.Combine(dir, GameInstall.WinGdkLaunchHelperRelative)
-                && psi.ArgumentList.SequenceEqual(["-textconfig", $"-IniBootstrap={cfg}"])
-                && !psi.Environment.ContainsKey("SteamAppId"));
+            return;
         }
+
+        string cfg = Path.Combine(dir, "server.bin");
+        string expectedExe = Path.Combine(dir, GameInstall.WinGdkExecutableRelative);
+        System.Diagnostics.ProcessStartInfo psi = GameStarter.BuildStartInfo(
+            dir, GamePlatform.WinGdk, cfg, new ResolvedGameInstall(dir, null, null, null));
+        Check("WinGDK launch runs PioneerGame.exe directly with bootstrap args",
+            psi.FileName == expectedExe
+            && psi.WorkingDirectory == Path.GetDirectoryName(expectedExe)
+            && psi.ArgumentList.SequenceEqual(["-textconfig", $"-IniBootstrap={cfg}"])
+            && !psi.UseShellExecute
+            && !psi.Environment.ContainsKey("SteamAppId")
+            && !psi.Environment.ContainsKey("SteamGameId"));
     }
     finally
     {

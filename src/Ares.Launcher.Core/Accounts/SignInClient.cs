@@ -47,8 +47,19 @@ public sealed class SignInClient : IDisposable
 {
     private const string StartPath = "/ares/v1/sign-in/start";
     private const string FinishPath = "/ares/v1/sign-in/finish";
+    private const string RegisterPath = "/ares/v1/register";
 
-    private readonly HttpClient _http = new() { Timeout = TimeSpan.FromSeconds(15), MaxResponseContentBufferSize = 65536 };
+    private readonly HttpClient _http;
+
+    public SignInClient()
+        : this(new HttpClientHandler())
+    {
+    }
+
+    internal SignInClient(HttpMessageHandler handler)
+    {
+        _http = new HttpClient(handler) { Timeout = TimeSpan.FromSeconds(15), MaxResponseContentBufferSize = 65536 };
+    }
 
     /// <summary>
     /// Signs in with <paramref name="password"/>, or with <paramref name="saved"/> when the password is empty. A sign-in
@@ -124,6 +135,100 @@ public sealed class SignInClient : IDisposable
         {
             throw new InvalidOperationException("The server sent an invalid sign-in reply.", e);
         }
+    }
+
+    /// <summary>
+    /// Creates a new account on the server and returns the canonical account name stored by the server.
+    /// </summary>
+    /// <exception cref="InvalidOperationException">Registration failed; the message is meant for the player.</exception>
+    public async Task<string> RegisterAsync(ServerProfile profile, string name, string password, string? inviteCode = null,
+        CancellationToken cancel = default)
+    {
+        name = name.Trim();
+        if (name.Length == 0)
+        {
+            throw new InvalidOperationException("Enter an account name.");
+        }
+
+        if (password.Length is < 8 or > 128)
+        {
+            throw new InvalidOperationException("Password must be between 8 and 128 characters.");
+        }
+
+        string? invite = string.IsNullOrWhiteSpace(inviteCode) ? null : inviteCode.Trim();
+        (byte[] salt, byte[] verifier, int iterations) = await Task.Run(() => SrpClient.CreateVerifier(password), cancel);
+        RegisterRequest body = new(name, Convert.ToBase64String(salt), Convert.ToBase64String(verifier), iterations, invite);
+
+        HttpResponseMessage response;
+        try
+        {
+            response = await _http.PostAsJsonAsync(profile.Origin + RegisterPath, body, cancel);
+        }
+        catch (Exception e) when (e is HttpRequestException or TaskCanceledException)
+        {
+            throw new InvalidOperationException("Could not reach the server to create an account.", e);
+        }
+
+        using (response)
+        {
+            if (response.IsSuccessStatusCode)
+            {
+                try
+                {
+                    RegisterResponse? reply = await response.Content.ReadFromJsonAsync<RegisterResponse>(cancel);
+                    return reply?.Name is { Length: > 0 } canonicalName ? canonicalName : name;
+                }
+                catch (JsonException)
+                {
+                    return name;
+                }
+            }
+
+            RegisterErrorResponse? error = null;
+            try
+            {
+                error = await response.Content.ReadFromJsonAsync<RegisterErrorResponse>(cancel);
+            }
+            catch (JsonException)
+            {
+                // Fall back to HTTP status code when the server did not return JSON.
+            }
+
+            throw new InvalidOperationException(FormatRegistrationError(response.StatusCode, error));
+        }
+    }
+
+    private static string FormatRegistrationError(HttpStatusCode status, RegisterErrorResponse? error) => (status, error?.Error) switch
+    {
+        (HttpStatusCode.Forbidden, "registration_disabled") => "Account registration is disabled on this server.",
+        (HttpStatusCode.Forbidden, "invalid_invite") => "Invalid or expired invite code.",
+        (HttpStatusCode.Conflict, "name_taken") or (HttpStatusCode.Conflict, _) => "That account name is already taken.",
+        (HttpStatusCode.BadRequest, "invalid_name") => "That account name isn't allowed on this server.",
+        (HttpStatusCode.BadRequest, "invalid_verifier") => "The server rejected the account credentials.",
+        (HttpStatusCode.BadRequest, "invalid_iterations") => "The server rejected the password settings.",
+        (HttpStatusCode.TooManyRequests, _) when error?.RetryAfter is > 0 and var seconds =>
+            $"Too many registration attempts. Try again in {seconds} {(seconds == 1 ? "second" : "seconds")}.",
+        (HttpStatusCode.TooManyRequests, _) => "Too many registration attempts. Try again later.",
+        (HttpStatusCode.NotFound or HttpStatusCode.NotImplemented, _) => "This server does not support account registration.",
+        _ => $"Registration failed (HTTP {(int)status}).",
+    };
+
+    private sealed record RegisterRequest(
+        [property: JsonPropertyName("name")] string Name,
+        [property: JsonPropertyName("salt")] string Salt,
+        [property: JsonPropertyName("verifier")] string Verifier,
+        [property: JsonPropertyName("iterations")] int Iterations,
+        [property: JsonPropertyName("invite"), JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] string? Invite);
+
+    private sealed record RegisterResponse
+    {
+        [JsonPropertyName("name")] public string? Name { get; init; }
+    }
+
+    private sealed record RegisterErrorResponse
+    {
+        [JsonPropertyName("error")] public string? Error { get; init; }
+        [JsonPropertyName("retry_after")] public int? RetryAfter { get; init; }
     }
 
     /// <summary>Posts <paramref name="body"/>; returns the reply when it is 200 OK.</summary>

@@ -2,7 +2,7 @@
    here while the dialog is open, and is cleared after each attempt. *@
 <div class="modal-backdrop" @onclick="Cancel">
     <div class="card modal" role="dialog" aria-modal="true" @onclick:stopPropagation>
-        <h2>Sign in to @ServerTitle</h2>
+        <h2>@(_registering ? $"Create account on {ServerTitle}" : $"Sign in to {ServerTitle}")</h2>
         <form class="form" @onsubmit="Submit">
             <div class="form-grid">
                 <div class="field">
@@ -11,20 +11,42 @@
                 </div>
                 <div class="field">
                     <label for="password">Password</label>
-                    <input id="password" type="password" autocomplete="current-password" @bind="_password" />
+                    <input id="password" type="password" autocomplete="@(_registering ? "new-password" : "current-password")" @bind="_password" />
                 </div>
+                @if (_registering)
+                {
+                    <div class="field">
+                        <label for="confirm-password">Confirm password</label>
+                        <input id="confirm-password" type="password" autocomplete="new-password" @bind="_confirmPassword" />
+                    </div>
+                    @if (RegistrationMode == "invite")
+                    {
+                        <div class="field">
+                            <label for="invite-code">Invite code</label>
+                            <input id="invite-code" autocomplete="off" @bind="_inviteCode" />
+                        </div>
+                    }
+                }
             </div>
             <label class="remember">
                 <input type="checkbox" @bind="_remember" />
                 Remember me
             </label>
-            @if (Error is not null)
+            @if ((_localError ?? Error) is { } message)
             {
-                <div class="notice error" role="alert">@Error</div>
+                <div class="notice error" role="alert">@message</div>
             }
             <div class="row end">
+                @if (CanRegister)
+                {
+                    <button type="button" class="quiet" @onclick="ToggleMode" disabled="@Busy">
+                        @(_registering ? "Back to sign in" : "Create account")
+                    </button>
+                }
                 <button type="button" @onclick="Cancel" disabled="@Busy">Cancel</button>
-                <button type="submit" class="primary" disabled="@Busy">@(Busy ? "Signing in…" : SubmitLabel)</button>
+                <button type="submit" class="primary" disabled="@Busy">
+                    @(_registering ? (Busy ? "Creating account…" : "Create account") : (Busy ? "Signing in…" : SubmitLabel))
+                </button>
             </div>
         </form>
     </div>
@@ -33,7 +55,11 @@
 @code {
     private string _account = "";
     private string _password = "";
+    private string _confirmPassword = "";
+    private string _inviteCode = "";
     private bool _remember = true;
+    private bool _registering;
+    private string? _localError;
 
     /// <summary>The server's display name.</summary>
     [Parameter, EditorRequired] public string ServerTitle { get; set; } = "";
@@ -43,7 +69,10 @@
 
     [Parameter] public string SubmitLabel { get; set; } = "Sign in";
 
-    /// <summary>Why the last sign-in failed, shown under the form.</summary>
+    /// <summary>Server registration mode: <c>off</c>, <c>invite</c>, or <c>open</c>.</summary>
+    [Parameter] public string RegistrationMode { get; set; } = "off";
+
+    /// <summary>Why the last sign-in or registration failed, shown under the form.</summary>
     [Parameter] public string? Error { get; set; }
 
     /// <summary>True while the sign-in runs: the buttons are disabled and the dialog cannot be closed.</summary>
@@ -51,14 +80,58 @@
 
     [Parameter] public EventCallback<SignInDetails> OnSubmit { get; set; }
 
+    [Parameter] public EventCallback<RegisterDetails> OnRegister { get; set; }
+
     [Parameter] public EventCallback OnCancel { get; set; }
+
+    private bool CanRegister => RegistrationMode is "invite" or "open";
 
     protected override void OnInitialized() => _account = AccountName ?? "";
 
+    private void ToggleMode()
+    {
+        if (Busy || !CanRegister)
+        {
+            return;
+        }
+
+        _registering = !_registering;
+        _password = "";
+        _confirmPassword = "";
+        _inviteCode = "";
+        _localError = null;
+    }
+
     private async Task Submit()
     {
-        await OnSubmit.InvokeAsync(new SignInDetails(_account, _password, _remember));
+        string account = _account;
+        string password = _password;
+        string confirm = _confirmPassword;
+        string invite = _inviteCode;
+        bool remember = _remember;
         _password = "";
+        _confirmPassword = "";
+        _localError = null;
+
+        if (!_registering)
+        {
+            await OnSubmit.InvokeAsync(new SignInDetails(account, password, remember));
+            return;
+        }
+
+        if (password.Length is < 8 or > 128)
+        {
+            _localError = "Password must be between 8 and 128 characters.";
+            return;
+        }
+
+        if (!string.Equals(password, confirm, StringComparison.Ordinal))
+        {
+            _localError = "Passwords do not match.";
+            return;
+        }
+
+        await OnRegister.InvokeAsync(new RegisterDetails(account, password, RegistrationMode == "invite" ? invite : null, remember));
     }
 
     private Task Cancel() => Busy ? Task.CompletedTask : OnCancel.InvokeAsync();

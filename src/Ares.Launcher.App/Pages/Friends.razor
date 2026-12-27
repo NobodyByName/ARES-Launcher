@@ -2,6 +2,7 @@
 @inject ProfileStore Store
 @inject ServerStatusBoard Statuses
 @inject FriendsBoard Board
+@inject SignInClient SignInClient
 @inject Notifications Notifications
 @implements IDisposable
 
@@ -236,6 +237,32 @@
         try
         {
             await Board.SignInAsync(p, details);
+            _signInProfile = null;
+        }
+        catch (InvalidOperationException e)
+        {
+            _signInError = e.Message;
+        }
+        finally
+        {
+            _signingIn = false;
+            _profiles = Store.Load();
+        }
+    }
+
+    private async Task Register(RegisterDetails details)
+    {
+        if (_signInProfile is not { } p)
+        {
+            return;
+        }
+
+        _signingIn = true;
+        _signInError = null;
+        try
+        {
+            string canonicalName = await SignInClient.RegisterAsync(p, details.Account, details.Password, details.InviteCode);
+            await Board.SignInAsync(p, new SignInDetails(canonicalName, details.Password, details.Remember));
             _signInProfile = null;
         }
         catch (InvalidOperationException e)

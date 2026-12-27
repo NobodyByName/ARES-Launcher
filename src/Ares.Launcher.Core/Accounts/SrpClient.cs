@@ -21,6 +21,12 @@ public sealed class SrpClient
     /// <summary>Length of the PBKDF2 output in bytes.</summary>
     public const int StretchedBytes = 64;
 
+    /// <summary>Default PBKDF2 iteration count used when registering a new account.</summary>
+    public const int DefaultIterations = 210000;
+
+    /// <summary>Length of a newly generated account salt in bytes.</summary>
+    public const int SaltBytes = 32;
+
     private static readonly BigInteger s_n = BigInteger.Parse(
         "0AC6BDB41324A9A9BF166DE5E1389582FAF72B6651987EE07FC3192943DB56050A37329CBB4A099ED8193E0757767A13DD52312AB4B03310D" +
         "CD7F48A9DA04FD50E8083969EDB767B0CF6095179A163AB3661A05FBD5FAAAE82918A9962F0B93B855F97993EC975EEAA80D740ADBF4FF747359D0" +
@@ -100,6 +106,14 @@ public sealed class SrpClient
     /// <summary>The verifier a server stores for this password (for known-answer checks).</summary>
     public static byte[] Verifier(string password, byte[] salt, int iterations) =>
         Pad(BigInteger.ModPow(s_g, Number(Hash(salt, Stretch(password, salt, iterations))), s_n));
+
+    /// <summary>Creates a fresh random salt and SRP verifier for registering a new account.</summary>
+    public static (byte[] Salt, byte[] Verifier, int Iterations) CreateVerifier(string password, int iterations = DefaultIterations)
+    {
+        byte[] salt = RandomNumberGenerator.GetBytes(SaltBytes);
+        byte[] verifier = Verifier(password, salt, iterations);
+        return (salt, verifier, iterations);
+    }
 
     /// <summary>
     /// The slow PBKDF2 step of <c>x</c>. It signs in to this one account (until its password changes) without revealing the password.

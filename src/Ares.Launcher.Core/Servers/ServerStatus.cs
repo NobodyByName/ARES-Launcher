@@ -22,6 +22,17 @@ public sealed record ServerStatusDocument
     /// <summary>The launcher features the server serves, such as <see cref="FriendsFeature"/>; missing on older servers.</summary>
     [JsonPropertyName("features")] public IReadOnlyList<string>? Features { get; init; }
 
+    /// <summary>Self-registration mode advertised by the server (<c>off</c>, <c>invite</c>, or <c>open</c>); missing on older servers.</summary>
+    [JsonPropertyName("registration")] public string? Registration { get; init; }
+
+    /// <summary>Normalized registration mode, defaulting to <c>off</c> when missing or unrecognized.</summary>
+    public string EffectiveRegistration => Registration?.Trim().ToLowerInvariant() switch
+    {
+        "invite" => "invite",
+        "open" => "open",
+        _ => "off",
+    };
+
     public bool Supports(string feature) => Features?.Contains(feature, StringComparer.Ordinal) == true;
 
     /// <summary>Concurrent raid sessions: a server hosts many independent raids, not one shared world.</summary>

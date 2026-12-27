@@ -1,6 +1,7 @@
 @page "/"
 @inject ProfileStore Store
 @inject LaunchService Launcher
+@inject SignInClient SignIn
 @inject GameSession Session
 @inject LauncherPaths Paths
 @inject ServerStatusBoard Statuses
@@ -140,7 +141,8 @@
 @if (_dialog == DialogKind.SignIn && _dialogProfile is { } signInProfile)
 {
     <SignInDialog ServerTitle="@Title(signInProfile, Statuses.Of(signInProfile))" AccountName="@signInProfile.AccountName" SubmitLabel="Sign in and play"
-                  Error="@_dialogError" Busy="_busy" OnSubmit="SignInAndPlay" OnCancel="CloseDialog" />
+                  RegistrationMode="@(Statuses.Of(signInProfile).Document?.EffectiveRegistration ?? "off")"
+                  Error="@_dialogError" Busy="_busy" OnSubmit="SignInAndPlay" OnRegister="RegisterAndPlay" OnCancel="CloseDialog" />
 }
 else if (_dialog != DialogKind.None)
 {
@@ -370,6 +372,30 @@ else if (_dialog != DialogKind.None)
         if (_dialogProfile is { } p)
         {
             await Launch(p, details.Account, details.Password, details.Remember);
+        }
+    }
+
+    private async Task RegisterAndPlay(RegisterDetails details)
+    {
+        if (_dialogProfile is not { } p)
+        {
+            return;
+        }
+
+        _busy = true;
+        _launchingId = p.Id;
+        _dialogError = null;
+        StateHasChanged();
+        try
+        {
+            string canonicalName = await SignIn.RegisterAsync(p, details.Account, details.Password, details.InviteCode);
+            await Launch(p, canonicalName, details.Password, details.Remember);
+        }
+        catch (Exception e)
+        {
+            _dialogError = e.Message;
+            _busy = false;
+            _launchingId = null;
         }
     }
 

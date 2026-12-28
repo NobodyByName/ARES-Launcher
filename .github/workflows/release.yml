@@ -140,7 +140,8 @@ jobs:
         run: |
           diff -r out-a/stage out-b/stage
           diff <(cd out-a && sha256sum *.zip) <(cd out-b && sha256sum *.zip)
-          if grep -r -a -l -E 'C:\\Users\\|D:\\a\\|/d/a/' out-a/stage; then
+          # Only this repository's folders: Photino.Native.dll holds D:\a\1\s\ from its own build.
+          if grep -r -a -l -E 'C:\\Users\\|D:\\a\\(ARES-Launcher|_temp)\\|/d/a/' out-a/stage; then
             echo "Build-machine paths found in the files above." >&2
             exit 1
           fi

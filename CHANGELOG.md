@@ -9,6 +9,11 @@ What changed for players in each ARES-Launcher release, newest first. Versions a
 
 - The Windows zip is now built and tested on Windows.
 
+### Fixed
+
+- The game keeps what you change in its settings, such as the video options. Until now it started with its defaults
+  every time and forgot the changes. They are the same settings as in official play.
+
 ## 2026121901
 
 ### Added

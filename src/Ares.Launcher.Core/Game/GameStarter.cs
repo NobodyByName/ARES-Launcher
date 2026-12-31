@@ -15,11 +15,18 @@ public sealed class GameStarter(ProfileStore store, ArchiveKeysClient archiveKey
 {
     private const string ConfigFileName = "server.bin";
 
+    /// <summary>The file the game keeps the player's settings in, below the user's local app data.</summary>
+    private const string UserSettingsRelative = "PioneerGame/Saved/Config/WindowsClient/GameUserSettings.ini";
+
+    /// <summary>The local app data of Proton's Windows user, below drive C.</summary>
+    private const string ProtonLocalAppData = "users/steamuser/AppData/Local";
+
     /// <summary>
     /// Writes the profile's server.bin (regenerated every launch, so game updates are picked up) with
-    /// this start's launch key as the game's client secret.
+    /// this start's launch key as the game's client secret and the player's settings, which are in
+    /// <paramref name="localAppData"/>, a folder the game knows as <paramref name="gameLocalAppData"/>.
     /// </summary>
-    private string PrepareConfig(ServerProfile profile, string gameDirectory, ArchiveKeys keys, string launchKey)
+    private string PrepareConfig(ServerProfile profile, string gameDirectory, ArchiveKeys keys, string launchKey, string localAppData, string gameLocalAppData)
     {
         if (!GameInstall.IsValidGameDirectory(gameDirectory))
         {
@@ -39,6 +46,8 @@ public sealed class GameStarter(ProfileStore store, ArchiveKeysClient archiveKey
 
         byte[] source = pak.Extract(GameInstall.ConfigCacheEntry);
         byte[] bin = BinaryConfig.BuildBootstrap(source, profile.Origin, profile.Origin, launchKey);
+        string settings = Path.Combine(localAppData, UserSettingsRelative);
+        bin = BinaryConfig.KeepUserSettings(bin, $"{gameLocalAppData.Replace('\\', '/')}/{UserSettingsRelative}", File.Exists(settings) ? File.ReadAllText(settings) : "");
         string dir = store.DirectoryFor(profile);
         Directory.CreateDirectory(dir);
         string target = Path.Combine(dir, ConfigFileName);
@@ -78,11 +87,12 @@ public sealed class GameStarter(ProfileStore store, ArchiveKeysClient archiveKey
         string gameDir = install.GameDirectory
             ?? throw new InvalidOperationException("ARC Raiders installation not found. Set the game folder in Settings.");
         ArchiveKeys keys = await KeysForAsync(profile, settings, cancel);
-        string config = PrepareConfig(profile, gameDir, keys, launchKey);
         string exe = Path.Combine(gameDir, GameInstall.ExecutableRelative);
         ProcessStartInfo info;
         if (OperatingSystem.IsWindows())
         {
+            string localAppData = Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData);
+            string config = PrepareConfig(profile, gameDir, keys, launchKey, localAppData, localAppData);
             info = new ProcessStartInfo(exe) { WorkingDirectory = Path.GetDirectoryName(exe)! };
             info.ArgumentList.Add("-textconfig");
             info.ArgumentList.Add($"-IniBootstrap={config}");
@@ -95,6 +105,7 @@ public sealed class GameStarter(ProfileStore store, ArchiveKeysClient archiveKey
                 ?? throw new InvalidOperationException("The game's Proton prefix was not found. Launch ARC Raiders once from Steam first.");
             string proton = install.ProtonPath
                 ?? throw new InvalidOperationException("No Proton installation found. Set it in Settings.");
+            string config = PrepareConfig(profile, gameDir, keys, launchKey, Path.Combine(compat, "pfx/drive_c", ProtonLocalAppData), $"C:/{ProtonLocalAppData}");
             info = new ProcessStartInfo(proton) { WorkingDirectory = Path.GetDirectoryName(exe)! };
             info.ArgumentList.Add("run");
             info.ArgumentList.Add(exe);

@@ -49,6 +49,8 @@ Check("extracted BinaryConfig.ini matches the stock build", Sha256(config) == Co
 string loopback = $"http://127.0.0.1:{ServerProfile.DefaultPort}";
 byte[] bin = BinaryConfig.BuildBootstrap(config, loopback, loopback);
 Check("loopback server.bin matches the known result", Sha256(bin) == LoopbackBootstrapSha256);
+byte[] keeping = BinaryConfig.KeepUserSettings(bin, "C:/GameUserSettings.ini", "[ScalabilityGroups]\nsg.ShadowQuality=1\n");
+Check("server.bin lets the game keep the player's settings", BinaryConfig.Parse(keeping).Values.Any(v => v is { Section: "ScalabilityGroups", Text: "1" }));
 string launchKey = Convert.ToBase64String(Enumerable.Range(0, 32).Select(i => (byte)(255 - i)).ToArray());
 BinaryConfig.ParseResult keyed = BinaryConfig.Parse(BinaryConfig.BuildBootstrap(config, loopback, loopback, launchKey));
 Check("launch key replaces the client secret in all three layers",

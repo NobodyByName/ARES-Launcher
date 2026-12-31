@@ -6,7 +6,7 @@ namespace Ares.Launcher.Core.Config;
 /// <summary>
 /// Reads the game's compiled config cache (PioneerGame/Config/BinaryConfig.ini) and writes the
 /// separate bootstrap file for <c>-textconfig -IniBootstrap=&lt;file&gt;</c>. Only the
-/// [EmbarkOnline] connection values change; every other value is preserved and re-verified.
+/// [EmbarkOnline] connection values and the player's own settings change; every other value is preserved and re-verified.
 /// </summary>
 public static class BinaryConfig
 {
@@ -19,7 +19,17 @@ public static class BinaryConfig
     /// <summary>Key of the client secret the game presents when it signs in to the backend.</summary>
     public const string ClientSecretKey = "ClientSecret";
 
-    private static readonly string[] s_originLayers = ["memory", "combined", "final"];
+    /// <summary>Config branch (INI file) holding what the player sets in the game, such as the video options.</summary>
+    private const string UserSettingsBranch = "GameUserSettings";
+
+    /// <summary>The layer the game reads its values from.</summary>
+    private const string MemoryLayer = "memory";
+
+    // Unreal's EConfigCacheType: the game writes changed values to their files, or keeps them in memory only.
+    private const byte DiskBacked = 0;
+    private const byte Temporary = 1;
+
+    private static readonly string[] s_originLayers = [MemoryLayer, "combined", "final"];
 
     private static readonly string[] s_knownFiles =
         ["Engine", "Game", "Input", "DeviceProfiles", "GameUserSettings", "Scalability", "RuntimeOptions", "InstallBundle", "Hardware", "GameplayTags"];
@@ -38,7 +48,24 @@ public static class BinaryConfig
     {
         public List<Value> Values { get; } = [];
         public int End { get; internal set; }
+
+        /// <summary>Whether the game keeps changed values in memory only.</summary>
+        public bool IsTemporary { get; internal set; }
+
+        /// <summary>The file the game keeps the player's settings in; empty for none.</summary>
+        public string UserSettingsFile { get; internal set; } = "";
+
+        internal int CacheTypeAt { get; set; }
+        internal Span UserSettingsFileAt { get; set; }
+
+        /// <summary>The sections of the player's settings, from their count to the end of the last one.</summary>
+        internal Span UserSettingsAt { get; set; }
+
+        /// <summary>The values of each of those sections, from their count to the end of the last one.</summary>
+        internal List<(string Name, Span Values)> UserSettings { get; } = [];
     }
+
+    internal readonly record struct Span(int Start, int End);
 
     public static ParseResult Parse(byte[] data)
     {
@@ -47,26 +74,29 @@ public static class BinaryConfig
             throw new InvalidDataException("Config archive exceeds the supported size");
         }
 
-        Reader r = new(data);
         ParseResult result = new();
+        Reader r = new(data, result);
         int custom = r.Count();
         for (int i = 0; i < custom; i++)
         {
-            r.Branch(r.String(), result.Values);
+            r.Branch(r.String());
         }
 
         foreach (string name in s_knownFiles)
         {
-            r.Branch(name, result.Values);
+            r.Branch(name);
         }
 
         r.Boolean();
         r.Boolean();
+        result.CacheTypeAt = r.Position;
         byte type = r.Take(1)[0];
-        if (type is not (0 or 1))
+        if (type is not (DiskBacked or Temporary))
         {
             throw new InvalidDataException("Unknown config cache type");
         }
+
+        result.IsTemporary = type == Temporary;
 
         r.String();
         int sets = r.Count();
@@ -158,16 +188,106 @@ public static class BinaryConfig
         return stream.ToArray();
     }
 
-    public static byte[] EncodeString(string text)
+    /// <summary>
+    /// Lets the game keep the player's settings in the game's own file, as it does without a bootstrap file. The game's
+    /// config is marked as temporary and names no file for them, so the game would start with its defaults and forget what
+    /// the player changes. Only the mark, the file's name and the values of <paramref name="saved"/> change.
+    /// </summary>
+    /// <param name="bootstrap">The bootstrap file, from <see cref="BuildBootstrap"/>.</param>
+    /// <param name="file">Where the game finds the settings file.</param>
+    /// <param name="saved">What that file says now; empty when there is none yet.</param>
+    public static byte[] KeepUserSettings(byte[] bootstrap, string file, string saved)
     {
-        byte[] raw = Encoding.UTF8.GetBytes(text + "\0");
-        byte[] result = new byte[4 + raw.Length];
-        BinaryPrimitives.WriteInt32LittleEndian(result, raw.Length);
-        raw.CopyTo(result, 4);
+        ParseResult parsed = Parse(bootstrap);
+        if (!parsed.IsTemporary || parsed.UserSettingsFile.Length > 0)
+        {
+            throw new InvalidDataException("Unexpected settings layout in this game version");
+        }
+
+        List<(Span At, byte[] Bytes)> edits =
+        [
+            (new Span(parsed.CacheTypeAt, parsed.CacheTypeAt + 1), [DiskBacked]),
+            (parsed.UserSettingsFileAt, EncodeString(file)),
+        ];
+        List<byte> added = [];
+        int sections = parsed.UserSettings.Count;
+        foreach ((string name, List<(string Key, string Text)> values) in ReadIni(saved))
+        {
+            if (parsed.UserSettings.Find(s => s.Name.Equals(name, StringComparison.OrdinalIgnoreCase)) is not { Name: not null } section)
+            {
+                added.AddRange([.. EncodeString(name), .. EncodeValues(values), .. EncodeInteger(0)]);
+                sections++;
+                continue;
+            }
+
+            HashSet<string> set = values.Select(v => v.Key).ToHashSet(StringComparer.OrdinalIgnoreCase);
+            IEnumerable<(string, string)> defaults = parsed.Values
+                .Where(v => v.Start >= section.Values.Start && v.End <= section.Values.End && !set.Contains(v.Key)).Select(v => (v.Key, v.Text));
+            edits.Add((section.Values, EncodeValues([.. defaults, .. values])));
+        }
+
+        edits.Add((parsed.UserSettingsAt with { End = parsed.UserSettingsAt.Start + 4 }, EncodeInteger(sections)));
+        edits.Add((parsed.UserSettingsAt with { Start = parsed.UserSettingsAt.End }, [.. added]));
+        byte[] output = bootstrap;
+        foreach ((Span at, byte[] bytes) in edits.OrderByDescending(e => e.At.Start))
+        {
+            output = [.. output.AsSpan(0, at.Start), .. bytes, .. output.AsSpan(at.End)];
+        }
+
+        ParseResult check = Parse(output);
+        return check.IsTemporary || check.UserSettingsFile != file || !Others(check).SequenceEqual(Others(parsed))
+            ? throw new InvalidDataException("Keeping the settings changed an unrelated value")
+            : output;
+
+        static IEnumerable<Value> Others(ParseResult config) => config.Values
+            .Where(v => v is not { Branch: UserSettingsBranch, Layer: MemoryLayer }).Select(v => v with { Start = 0, End = 0 });
+    }
+
+    /// <summary>The values of each section of an INI file the game saved, in order; a key can come more than once.</summary>
+    private static OrderedDictionary<string, List<(string Key, string Text)>> ReadIni(string text)
+    {
+        OrderedDictionary<string, List<(string, string)>> sections = new(StringComparer.OrdinalIgnoreCase);
+        List<(string, string)>? values = null;
+        foreach (string line in text.Split('\n', StringSplitOptions.TrimEntries).Where(l => !l.StartsWith(';')))
+        {
+            int equals = line.IndexOf('=');
+            if (line.StartsWith('[') && line.EndsWith(']'))
+            {
+                string name = line[1..^1];
+                if (!sections.TryGetValue(name, out values))
+                {
+                    sections.Add(name, values = []);
+                }
+            }
+            else if (equals > 0)
+            {
+                values?.Add((line[..equals], line[(equals + 1)..].Trim('"')));
+            }
+        }
+
+        return sections;
+    }
+
+    private static byte[] EncodeValues(List<(string Key, string Text)> values) =>
+        [.. EncodeInteger(values.Count), .. values.SelectMany(v => (byte[])[.. EncodeString(v.Key), .. EncodeString(v.Text)])];
+
+    private static byte[] EncodeInteger(int value)
+    {
+        byte[] result = new byte[4];
+        BinaryPrimitives.WriteInt32LittleEndian(result, value);
         return result;
     }
 
-    private sealed class Reader(byte[] data)
+    /// <summary>A string as Unreal stores it: its length and text, or for more than ASCII its negative length and UTF-16.</summary>
+    public static byte[] EncodeString(string text)
+    {
+        text += "\0";
+        return Ascii.IsValid(text)
+            ? [.. EncodeInteger(text.Length), .. Encoding.ASCII.GetBytes(text)]
+            : [.. EncodeInteger(-text.Length), .. Encoding.Unicode.GetBytes(text)];
+    }
+
+    private sealed class Reader(byte[] data, ParseResult result)
     {
         public int Position { get; private set; }
 
@@ -178,9 +298,9 @@ public static class BinaryConfig
                 throw new InvalidDataException($"Config archive bounds at offset {Position}");
             }
 
-            byte[] result = [.. data.AsSpan(Position, size)];
+            byte[] taken = [.. data.AsSpan(Position, size)];
             Position += size;
-            return result;
+            return taken;
         }
 
         private int Integer() => BinaryPrimitives.ReadInt32LittleEndian(Take(4));
@@ -214,24 +334,39 @@ public static class BinaryConfig
             return (n < 0 ? Encoding.Unicode.GetString(raw) : Encoding.UTF8.GetString(raw)).TrimEnd('\0');
         }
 
-        private void File(string branch, string layer, List<Value> values)
+        private void File(string branch, string layer)
         {
+            bool userSettings = branch == UserSettingsBranch && layer == MemoryLayer;
+            int fileStart = Position;
             int sections = Count();
             for (int s = 0; s < sections; s++)
             {
                 string section = String();
+                int valuesStart = Position;
                 int keys = Count();
                 for (int k = 0; k < keys; k++)
                 {
                     string key = String();
                     int start = Position;
                     string text = String();
-                    values.Add(new Value(branch, layer, section, key, text, start, Position));
+                    result.Values.Add(new Value(branch, layer, section, key, text, start, Position));
                 }
+
+                if (userSettings)
+                {
+                    result.UserSettings.Add((section, new Span(valuesStart, Position)));
+                }
+
                 int extra = Count();
                 for (int e = 0; e < extra; e++)
                 { String(); String(); }
             }
+
+            if (userSettings)
+            {
+                result.UserSettingsAt = new Span(fileStart, Position);
+            }
+
             Boolean();
             Boolean();
             Boolean();
@@ -247,10 +382,10 @@ public static class BinaryConfig
             }
         }
 
-        public void Branch(string name, List<Value> values)
+        public void Branch(string name)
         {
             Boolean();
-            File(name, "memory", values);
+            File(name, MemoryLayer);
             int hierarchy = Count();
             for (int h = 0; h < hierarchy; h++)
             {
@@ -258,10 +393,15 @@ public static class BinaryConfig
                 Take(Count()); // UE5.7 hierarchy paths: length-prefixed UTF-8 without a NUL
             }
             Integer(); // hierarchy key generation
-            File(name, "combined", values);
-            File(name, "final", values);
+            File(name, "combined");
+            File(name, "final");
             String();
-            String();
+            int path = Position;
+            string file = String();
+            if (name == UserSettingsBranch)
+            {
+                (result.UserSettingsFile, result.UserSettingsFileAt) = (file, new Span(path, Position));
+            }
         }
     }
 }

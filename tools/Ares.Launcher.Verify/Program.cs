@@ -28,13 +28,14 @@ if (game is null)
     Fail($"Game not found. Supply the directory of a stock ARC Raiders install, Steam build {SupportedBuild}.");
 }
 
-if (!GameInstall.IsValidGameDirectory(game))
+GamePlatform? platform = GameInstall.DetectPlatform(game);
+if (platform is null)
 {
     Fail($"Not an ARC Raiders install: {game}");
 }
 
 string? build = GameInstall.ReadInstalledBuild(game);
-if (build != SupportedBuild)
+if (platform == GamePlatform.Steam && build != SupportedBuild)
 {
     Fail($"Installed Steam build is {build ?? "unknown"}; the verifier needs supported build {SupportedBuild}.");
 }
@@ -43,12 +44,20 @@ TheiaCrypto.SelfTest();
 Check($"launcher version {LauncherVersion.Current} is dev or YYYYMMDDNN",
     LauncherVersion.Current is "dev" || (LauncherVersion.Current is { Length: 10 } version && version.All(char.IsAsciiDigit)));
 CheckKeyFormats();
-PakArchive pak = OpenPak(Path.Combine(game, GameInstall.ConfigPakRelative), keys);
+PakArchive pak = OpenPak(Path.Combine(game, GameInstall.GetConfigPakRelative(game)), keys);
 byte[] config = pak.Extract(GameInstall.ConfigCacheEntry);
-Check("extracted BinaryConfig.ini matches the stock build", Sha256(config) == ConfigSha256);
 string loopback = $"http://127.0.0.1:{ServerProfile.DefaultPort}";
 byte[] bin = BinaryConfig.BuildBootstrap(config, loopback, loopback);
-Check("loopback server.bin matches the known result", Sha256(bin) == LoopbackBootstrapSha256);
+if (platform == GamePlatform.Steam)
+{
+    Check("extracted BinaryConfig.ini matches the stock build", Sha256(config) == ConfigSha256);
+    Check("loopback server.bin matches the known result", Sha256(bin) == LoopbackBootstrapSha256);
+}
+else
+{
+    Check($"WinGDK install detected (version {build ?? "unknown"})", !string.IsNullOrWhiteSpace(build));
+    Check("WinGDK BinaryConfig.ini extracted and loopback bootstrap built", config.Length > 0 && bin.Length > 0);
+}
 string launchKey = Convert.ToBase64String(Enumerable.Range(0, 32).Select(i => (byte)(255 - i)).ToArray());
 BinaryConfig.ParseResult keyed = BinaryConfig.Parse(BinaryConfig.BuildBootstrap(config, loopback, loopback, launchKey));
 Check("launch key replaces the client secret in all three layers",
@@ -71,6 +80,7 @@ foreach (string bad in new[] { "https://example.invalid", "example.invalid/path"
 }
 
 CheckProfileStore();
+CheckWinGdk();
 Console.WriteLine("all checks passed");
 return;
 
@@ -147,6 +157,55 @@ static void CheckProfileStore()
 
         store.Update(store.Load().Single(p => p.Id == plain.Id) with { LocalName = plain.Address });
         Check("address stored as name by older launchers reads as no local name", store.Load().Single(p => p.Id == plain.Id).LocalName is null);
+    }
+    finally
+    {
+        if (Directory.Exists(dir))
+        {
+            Directory.Delete(dir, recursive: true);
+        }
+    }
+}
+
+static void CheckWinGdk()
+{
+    string dir = Path.Combine(Path.GetTempPath(), $"ares-launcher-wingdk-{Guid.NewGuid():N}");
+    try
+    {
+        Directory.CreateDirectory(Path.Combine(dir, "PioneerGame", "Binaries", "WinGDK"));
+        Directory.CreateDirectory(Path.Combine(dir, "PioneerGame", "Content", "Paks"));
+        File.WriteAllBytes(Path.Combine(dir, GameInstall.WinGdkExecutableRelative), []);
+        File.WriteAllBytes(Path.Combine(dir, GameInstall.WinGdkConfigPakRelative), []);
+        File.WriteAllBytes(Path.Combine(dir, GameInstall.WinGdkLaunchHelperRelative), []);
+        File.WriteAllText(Path.Combine(dir, GameInstall.WinGdkGameConfigRelative),
+            """<?xml version="1.0" encoding="utf-8"?><Game configVersion="1"><Identity Name="Embark.arc-raiders" Version="1.2.3.4" /></Game>""");
+
+        Check("WinGDK directory is detected as WinGdk", GameInstall.DetectPlatform(dir) == GamePlatform.WinGdk);
+        Check("WinGDK directory is valid", GameInstall.IsValidGameDirectory(dir));
+        Check("WinGDK config pak relative path matches", GameInstall.GetConfigPakRelative(dir) == GameInstall.WinGdkConfigPakRelative);
+        Check("WinGDK version reads from MicrosoftGame.config", GameInstall.ReadInstalledBuild(dir) == "1.2.3.4");
+
+        File.Delete(Path.Combine(dir, GameInstall.WinGdkGameConfigRelative));
+        File.WriteAllText(Path.Combine(dir, GameInstall.WinGdkAppxManifestRelative),
+            """<?xml version="1.0" encoding="utf-8"?><Package xmlns="http://schemas.microsoft.com/appx/manifest/foundation/windows10"><Identity Name="Embark.arc-raiders" Version="5.6.7.8" /></Package>""");
+        Check("WinGDK version falls back to appxmanifest.xml", GameInstall.ReadInstalledBuild(dir) == "5.6.7.8");
+
+        if (!OperatingSystem.IsWindows())
+        {
+            return;
+        }
+
+        string cfg = Path.Combine(dir, "server.bin");
+        string expectedExe = Path.Combine(dir, GameInstall.WinGdkExecutableRelative);
+        System.Diagnostics.ProcessStartInfo psi = GameStarter.BuildStartInfo(
+            dir, GamePlatform.WinGdk, cfg, new ResolvedGameInstall(dir, null, null, null));
+        Check("WinGDK launch runs PioneerGame.exe directly with bootstrap args",
+            psi.FileName == expectedExe
+            && psi.WorkingDirectory == Path.GetDirectoryName(expectedExe)
+            && psi.ArgumentList.SequenceEqual(["-textconfig", $"-IniBootstrap={cfg}"])
+            && !psi.UseShellExecute
+            && !psi.Environment.ContainsKey("SteamAppId")
+            && !psi.Environment.ContainsKey("SteamGameId"));
     }
     finally
     {
